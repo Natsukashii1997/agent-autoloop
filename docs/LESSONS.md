@@ -11,10 +11,10 @@
 ## 怎么升级
 
 - 同类坑第 2 次出现：把正确做法写进 AGENTS.md 或 docs/OPERATIONS.md（一句话硬约束进 AGENTS.md，操作细节进 OPERATIONS.md），条目的「升级」改成写到了哪里。
-- 能用机器判定的：写成测试或脚本（如 `scripts/check-rules.mjs`），条目注明。
+- 能用机器判定的：写成测试或脚本（如 agent-kit 共用的规则检查 `git-hooks/check-rules.mjs`，本仓库的设置在 `scripts/hooks.json`），条目注明。
 - 换个项目也成立的（不依赖本项目的业务、页面、发布脚本）：提议提升到全局坑 `/Users/nat/Documents/ChatGPT/个人/work/agent-kit/LESSONS.md`，写成 G-xx；原条目保留，末尾加一行「提升：已提升为全局 G-xx（日期）」。只出提案，用户批准才写。
 - 条目超过约 30 条时整理一次：已升级、且之后没再犯的，归档到 `docs/history/`。
-- 「升级」一行每条都要有，开头写层级词〔结构〕〔机检〕〔体检〕〔文字〕〔提醒〕之一，再写状态（未升级 / 不升级 / 部分升级 / 已升级 / 关闭）、日期、编号和去处；还没升级的写「〔提醒〕未升级。」。坑本身已被代码消除、不再需要升级的写「〔层级〕关闭（日期，依据）：证据」，层级写现在靠什么守住（回归测试没接进必经检查的写〔提醒〕），原来的记录保留。层级的含义和怎么选，以全局 LESSONS「怎么升级」为准。`scripts/check-rules.mjs` 会查。
+- 「升级」一行每条都要有，开头写层级词〔结构〕〔机检〕〔体检〕〔文字〕〔提醒〕之一，再写状态（未升级 / 不升级 / 部分升级 / 已升级 / 关闭）、日期、编号和去处；还没升级的写「〔提醒〕未升级。」。坑本身已被代码消除、不再需要升级的写「〔层级〕关闭（日期，依据）：证据」，层级写现在靠什么守住（回归测试没接进必经检查的写〔提醒〕），原来的记录保留。层级的含义和怎么选，以全局 LESSONS「怎么升级」为准。推送前的规则检查（agent-kit `git-hooks/check-rules.mjs`）会查。
 
 ---
 
@@ -24,7 +24,7 @@
 - 根因：截断没有统一入口，每处自己 `slice`；JS 字符串按 UTF-16 编码单元计数，切点可能落在一个字符中间；上限值散在 schema 和代码两处。
 - 正确做法：给人看的文字截断一律用 `worker/contract.ts` 的 `fit()`；新加上限时，内核和 schema 读同一个常量；修一处截断先 `git grep -nE "\.slice\(0, ?[0-9]+\)"` 搜同类。
 - 证据：`7793cd2`（#40）、`45aecbf`（#259）、`d26c7f2`（#280）、`55e5827`（#284）、`d3a44ca`（#292）；跨项目复盘 2026-10-18～11-18「同一错误反复修」一节。
-- 升级：〔提醒〕未升级。可升到〔机检〕：在 `scripts/check-rules.mjs` 里对源码目录的字符串 `.slice(0, 数字)` 报错（复盘建议，未批）。
+- 升级：〔提醒〕未升级。可升到〔机检〕：在规则检查（agent-kit `git-hooks/check-rules.mjs`）里对源码目录的字符串 `.slice(0, 数字)` 报错（复盘建议，未批）。
 
 ## L-02 回执解析修了 6 次：测试里手写的假输出比真 Agent 的输出窄（2026-11-04 起）
 
@@ -71,5 +71,5 @@
 - 现象：第一次带钩子推送，`tests/releases.test.ts` 的 3 条安装测试失败，报 `git-upload-pack: command not found`；同一提交在终端里跑 `npm run test:quick` 全过。
 - 根因：git 运行钩子时把 `$(git --exec-path)`（本机是 `/Library/Developer/CommandLineTools/usr/libexec/git-core`）放在 PATH 最前面，并设 `GIT_EXEC_PATH`。测试用 `command -v git` 找 git，在钩子里找到的是 libexec 里那份；测试换了 PATH 再跑它，它按自己所在位置推算 libexec，找不到 `git-upload-pack`。和全局 G-46 同属「钩子里的环境和终端不一样」。
 - 正确做法：钩子在跑检查前，除了 `unset $(git rev-parse --local-env-vars)`，还要把 exec-path 从 PATH 开头去掉、`unset GIT_EXEC_PATH`；钩子改动的验收必须真推一次，不能只在终端里跑测试命令（G-47）。
-- 证据：`~/Library/Application Support/agent-autoloop/evidence/2026-11-20-starter/push.log`（`ℹ fail 3`）；复现用例 `tests/hooks.test.mjs`「测试命令找到的 git 和终端里一样」，改前红、改后绿。
-- 升级：〔机检〕已升级（2026-11-20，本 PR）：`scripts/hooks/pre-push` 去掉 exec-path 和 `GIT_EXEC_PATH`，`tests/hooks.test.mjs` 的复现用例随推送前钩子必跑。起步骨架（my-skills project-starter）和其他 8 个仓库的同一钩子没改，提议同步、并提升为全局坑，待批。
+- 证据：`~/Library/Application Support/agent-autoloop/evidence/2026-11-20-starter/push.log`（`ℹ fail 3`）；复现用例原在 `tests/hooks.test.mjs`「测试命令找到的 git 和终端里一样」，改前红、改后绿（2026-11-30 随钩子移到 agent-kit `tests/git-hooks.test.mjs`）。
+- 升级：〔机检〕已升级（2026-11-20）：`scripts/hooks/pre-push` 去掉 exec-path 和 `GIT_EXEC_PATH`。2026-11-30 起（#15）钩子只转发到 agent-kit 共用实现，各仓库共用这一处修法：`git-hooks/pre-push.mjs` 还原环境，复现用例在 agent-kit `tests/git-hooks.test.mjs`，随 agent-kit 的检查跑。
