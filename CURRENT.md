@@ -8,10 +8,10 @@
 - 改了哪些文件：`scripts/hooks/pre-push`、`commit-msg`（换成转发）；`scripts/hooks.json`（新增，写本仓库和默认值不同的地方）；删 `scripts/check-rules.mjs`、`scripts/hooks/commit-msg.mjs`、`tests/check-rules.test.mjs`、`tests/hooks.test.mjs`；`.github/workflows/check.yml`（检出 agent-kit 固定提交跑规则检查，跑完删掉检出目录）；`AGENTS.md`、`docs/templates/handoff.md`、`docs/LESSONS.md`（指向已删副本的说法改成共用实现）；`CURRENT.md`（本节）。
 - 测试：`npm run format:check && npm run typecheck && npm test && node --test tests/*.test.mjs` 原样结果 `ℹ tests 884` / `ℹ pass 862` / `ℹ fail 0` / `ℹ skipped 22`，`.mjs` 测试 `ℹ pass 2` / `ℹ fail 0`；`node <agent-kit 运行目录>/git-hooks/check-rules.mjs .`：`通用规则检查通过`。日志 `~/Library/Application Support/agent-autoloop/evidence/2026-11-30-shared-hooks/npm-test.log`。
 - 验证环境：真实：本机已装的 agent-kit 共用钩子，从本 worktree 提交和推送都经转发跑共用实现；CI 的规则检查以 PR 当前提交的 `check (ubuntu-latest)` 为准。主目录合并后的 commit-msg 实测见 PR #16。
-- 外部前提与实测：转发找的是 `~/Library/Application Support/agent-kit/runtime/git-hooks/`（agent-kit `tools/install.mjs --apply` 装的），没装时提交和推送都被拦下；CI 检出公开仓库 agent-kit 的 40 位提交号，不用令牌。
+- 外部前提与实测：转发找的是 `~/Library/Application Support/agent-kit/runtime/git-hooks/`（agent-kit `tools/install.mjs --apply` 装的），没装时提交和推送都被拦下；CI 检出公开仓库 agent-kit 的 40 位提交号，不用额外令牌（checkout 用工作流自带的只读 GITHUB_TOKEN，`persist-credentials: false` 不写进检出目录）。
 - 截图：无。
 - 发布与回读：无需发布（只改钩子、CI 和文档）。
-- 与授权不一致之处、遗留问题、范围外发现：授权内。另有 3 个旧 worktree（`merge-dt-plugins`、`readme-title`、`~/Sandbox/worktrees/agent-autoloop-commit-hooks`）还带着旧钩子副本，本轮不动。agent-kit 改了共用规则检查后，CI 里的提交号要跟着改。
+- 与授权不一致之处、遗留问题、范围外发现：授权内。另有 3 个旧 worktree（`merge-dt-plugins`、`readme-title`、`~/Sandbox/worktrees/agent-autoloop-commit-hooks`）还带着旧钩子副本，本轮不动。agent-kit 改了共用规则检查后，CI 里的提交号要跟着改：先把本机 agent-kit 拉到最新 main 再跑 doctor，它是和本机那份比的。
 - 本轮新坑：无。
 
 ## 一次性合入上游 v1.10.4（2026-11-27，Claude，常浩看过改动确认后回「合并上游再升级」；已提交、PR 未合并、未发布）
