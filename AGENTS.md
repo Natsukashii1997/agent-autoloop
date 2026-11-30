@@ -18,7 +18,7 @@ Agent 自动化中台：收事件、按规则派给 Agent、在通道里问人�
 npm ci                                   # 先装开发依赖（类型、格式检查）
 npm run format:check && npm run typecheck && npm run test:quick   # 快速检查，约 2 分钟
 npm test                                 # 全量，含 20 万步模拟与穷举，见「怎么改」
-node --test tests/*.test.mjs             # 交接格式 + 通用规则 + 钩子（含自测）
+node --test tests/*.test.mjs             # 交接格式（规则检查和钩子的测试在 agent-kit tests/）
 node ~/Library/Application\ Support/agent-kit/runtime/git-hooks/check-rules.mjs .   # 只跑通用规则检查（共用实现在 agent-kit git-hooks/，本仓库设置在 scripts/hooks.json）
 git config core.hooksPath scripts/hooks  # 装提交、推送前的必经检查（每个克隆、每台电脑各一次；不用 --no-verify 绕过）；钩子只转发到 agent-kit 共用实现，本机先在 agent-kit 跑 node tools/install.mjs --apply
 ```
