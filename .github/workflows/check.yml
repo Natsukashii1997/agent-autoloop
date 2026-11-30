@@ -43,8 +43,9 @@ jobs:
           ref: c8351074dfab12a2781d45f4f6f7f79cea97ad88 # agent-kit#141 merged
           path: .agent-kit
       # Handoff format and LESSONS read docs, so they run on every change, docs too. No install needed.
-      # .agent-kit is kept out of the big-change count, which counts untracked files.
-      - run: echo .agent-kit/ >> .git/info/exclude && node .agent-kit/git-hooks/check-rules.mjs . && node --test tests/*.test.mjs
+      # .agent-kit is kept out of the big-change count, which counts untracked files, and removed right after the check
+      # so later steps (prettier, tsc, tests) never see agent-kit's files.
+      - run: echo .agent-kit/ >> .git/info/exclude && node .agent-kit/git-hooks/check-rules.mjs . && rm -rf .agent-kit && node --test tests/*.test.mjs
       - if: steps.scope.outputs.scope != 'docs'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
