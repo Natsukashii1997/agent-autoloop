@@ -36,11 +36,11 @@ jobs:
         shell: bash
         run: sh scripts/ci-scope.sh >> "$GITHUB_OUTPUT"
       # The rule check lives in agent-kit, one copy for every repo (agent-kit#133); this repo's settings are in scripts/hooks.json.
-      # Pinned to a tag so a change there reaches CI only when this ref moves; agent-kit's doctor warns when the tag falls behind.
+      # Pinned to a full commit (tags and branches can move) so a change there reaches CI only when this ref moves; agent-kit's doctor warns when it falls behind.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Natsukashii1997/agent-kit
-          ref: git-hooks-v1
+          ref: c8351074dfab12a2781d45f4f6f7f79cea97ad88 # agent-kit#141 merged
           path: .agent-kit
       # Handoff format and LESSONS read docs, so they run on every change, docs too. No install needed.
       # .agent-kit is kept out of the big-change count, which counts untracked files.
