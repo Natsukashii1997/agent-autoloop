@@ -3,6 +3,7 @@
 //   "sources": { "gitlab": { "name": "GitLab", "adapter": "gitlab" } }, and AGENT_AUTOLOOP_SECRET_GITLAB in secrets.env.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { fit } from "../../protocol/fit.ts";
+import { EVENT_DETAIL, EVENT_LINK, EVENT_SUBJECT, EVENT_SUMMARY } from "../../protocol/limits.ts";
 
 type Input = { headers: Record<string, string | string[] | undefined>; body: string; secret: string };
 
@@ -23,10 +24,10 @@ export default function gitlab({ headers, body, secret }: Input) {
       // GitLab before 17.4 has no such header. The body is the same on a retry and differs between events.
       id: String(headers["idempotency-key"] ?? createHash("sha256").update(body).digest("hex")),
       type,
-      subject: fit(`${repo}${number}`.replace(/[^A-Za-z0-9#._:/@-]/g, "-"), 100),
-      summary: fit(String(attributes.title ?? payload.commits?.[0]?.message ?? ""), 200, "units"),
-      detail: fit(String(attributes.description ?? attributes.note ?? ""), 4000, "units"),
-      link: fit(encodeURI(String(attributes.url ?? project.web_url ?? "")), 500),
+      subject: fit(`${repo}${number}`.replace(/[^A-Za-z0-9#._:/@-]/g, "-"), EVENT_SUBJECT),
+      summary: fit(String(attributes.title ?? payload.commits?.[0]?.message ?? ""), EVENT_SUMMARY, "units"),
+      detail: fit(String(attributes.description ?? attributes.note ?? ""), EVENT_DETAIL, "units"),
+      link: fit(encodeURI(String(attributes.url ?? project.web_url ?? "")), EVENT_LINK),
     },
   ];
 }
