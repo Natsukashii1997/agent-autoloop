@@ -1,5 +1,9 @@
 import type { RunningUp } from "../host/service.ts";
 
+function assertNever(value: never): never {
+  throw new Error(`Unhandled process status: ${String(value)}`);
+}
+
 export function loginProcessIsElevated(
   probe: RunningUp,
   aboveDesktop: (pid: number) => boolean,
@@ -13,5 +17,7 @@ export function loginProcessIsElevated(
       return false;
     case "alive":
       return aboveDesktop(probe.pid);
+    default:
+      return assertNever(probe);
   }
 }
