@@ -1,6 +1,7 @@
 // What the delivery reads from the hub's context and hands back to it: which item an event means, and the receipt.
 import type { Delivered } from "./delivery.ts";
 import { fit } from "../../protocol/fit.ts";
+import { DELIVERY_ASK_TEXT, DELIVERY_ASK_TITLE, DELIVERY_NOTICE_TEXT } from "../../protocol/limits.ts";
 
 export function subjectNumber<E extends { subject: string }>(repo: string, context: { events: E[] }) {
   const subjects = [...new Set(context.events.map((event) => event.subject))];
@@ -21,8 +22,8 @@ export function question(issue: { number: number; title: string; body?: string; 
     .trim();
   return {
     key: `owner-${issue.number}`,
-    title: fit(issue.title, 100),
-    text: fit(text || issue.html_url, 1500),
+    title: fit(issue.title, DELIVERY_ASK_TITLE),
+    text: fit(text || issue.html_url, DELIVERY_ASK_TEXT),
     options: ["已处理", "暂不处理"],
     about: issue.html_url,
   };
@@ -39,7 +40,7 @@ export function deliveryReceipt(number: number, result: Delivered, attended: boo
   if (attended) return `${result.summary}\n${text.replaceAll("```", "'''")}`;
   // An open card with the same key takes the new one in, so findings on a new commit need a key of their own.
   const key = `review-${number}-${result.head?.slice(0, 12)}`;
-  const notice = { key, title: "交付前需要修复问题", text: fit(text, 1500) };
+  const notice = { key, title: "交付前需要修复问题", text: fit(text, DELIVERY_NOTICE_TEXT) };
   return `${result.summary}\n${receiptBlock({ notice: [notice] })}`;
 }
 

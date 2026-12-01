@@ -5,6 +5,7 @@
 import { InputError } from "../kernel/errors.ts";
 import { fit } from "../protocol/fit.ts";
 import type { Job } from "../protocol/job.ts";
+import { EVENT_SUMMARY, RESULT_ERROR, RESULT_SUMMARY } from "../protocol/limits.ts";
 import { parseResult, type Result } from "../protocol/validate.ts";
 
 const FAILED = ["没跑成", "FAILED"];
@@ -46,7 +47,7 @@ export function promptFor(job: Job, contextFile: string) {
   const happened = unique(context.events.map(describeEvent));
   const emits = rule.emits
     ? `,\n "events":[{"id":"这件事的固定编号","type":"${rule.emits.types.join(" 或 ")}",` +
-      `"subject":"对象","summary":"一句话，200 字以内","link":"网址，没有就不写"}]`
+      `"subject":"对象","summary":"一句话，${EVENT_SUMMARY} 字以内","link":"网址，没有就不写"}]`
     : "";
   return [
     ...titleOf(job),
@@ -171,8 +172,8 @@ export function resultFrom(
 ): { result: Result; problem?: string } {
   const base: Result = {
     outcome: message.outcome,
-    ...(message.summary !== undefined && { summary: fit(message.summary, 500, "units") }),
-    ...(message.error !== undefined && { error: fit(message.error, 500, "units") }),
+    ...(message.summary !== undefined && { summary: fit(message.summary, RESULT_SUMMARY, "units") }),
+    ...(message.error !== undefined && { error: fit(message.error, RESULT_ERROR, "units") }),
     ...(extra.session && { session: extra.session }),
     ...(extra.usage && { usage: extra.usage }),
   };

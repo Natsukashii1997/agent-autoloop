@@ -3,6 +3,7 @@
 //   "sources": { "github": { "name": "GitHub", "adapter": "github" } }, and AGENT_AUTOLOOP_SECRET_GITHUB in secrets.env.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { fit } from "../../protocol/fit.ts";
+import { EVENT_DETAIL, EVENT_LINK, EVENT_SUBJECT, EVENT_SUMMARY } from "../../protocol/limits.ts";
 
 type Input = { headers: Record<string, string | string[] | undefined>; body: string; secret: string };
 
@@ -22,12 +23,16 @@ export default function github({ headers, body, secret }: Input) {
     {
       id: String(headers["x-github-delivery"] ?? ""),
       type,
-      subject: fit(`${repo}${number}`.replace(/[^A-Za-z0-9#._:/@-]/g, "-"), 100),
-      summary: fit(String(payload.comment?.body ?? object?.title ?? payload.head_commit?.message ?? ""), 200, "units"),
-      detail: fit(String(payload.comment?.body ?? object?.body ?? ""), 4000, "units"),
+      subject: fit(`${repo}${number}`.replace(/[^A-Za-z0-9#._:/@-]/g, "-"), EVENT_SUBJECT),
+      summary: fit(
+        String(payload.comment?.body ?? object?.title ?? payload.head_commit?.message ?? ""),
+        EVENT_SUMMARY,
+        "units",
+      ),
+      detail: fit(String(payload.comment?.body ?? object?.body ?? ""), EVENT_DETAIL, "units"),
       link: fit(
         encodeURI(String(payload.comment?.html_url ?? object?.html_url ?? payload.repository?.html_url ?? "")),
-        500,
+        EVENT_LINK,
       ),
     },
   ];

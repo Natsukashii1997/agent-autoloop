@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","session_id":"s"}
+{"type":"result","subtype":"success","is_error":false,"result":"先说一句\n\n```agent-autoloop\n{\"later\":[{\"key\":\"c\",\"at\":\"2026-11-08T09:00:00+08:00\",\"about\":\"复查\"}]}\n```","session_id":"s","num_turns":1}
+{"type":"system","subtype":"init","session_id":"s"}
+{"type":"result","subtype":"success","is_error":false,"result":"最后\n\n```json\n{\"later\":[{\"key\":\"c\",\"cancel\":true}]}\n```","session_id":"s","num_turns":1}
