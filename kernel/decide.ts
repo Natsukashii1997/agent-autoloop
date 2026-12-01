@@ -375,7 +375,7 @@ const ruleGone = (rule: string, what = "排着的这一轮"): [string, string] =
 function opening(about: string) {
   const chars = [...about.replace(/\s+/g, " ").trim()];
   const title = chars.join("");
-  return title.length > 60 ? `${fit(title, 60)}…` : title;
+  return chars.length > 60 ? `${fit(title, 60)}…` : title;
 }
 
 /**
