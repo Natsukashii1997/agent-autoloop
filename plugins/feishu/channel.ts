@@ -35,6 +35,7 @@ const oneLine = (text: unknown) =>
       .replace(/\s+/g, " ")
       .trim(),
     300,
+    "units",
   );
 
 /**

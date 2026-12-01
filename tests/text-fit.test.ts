@@ -1,11 +1,11 @@
 // Failure cases: a non-test source adds another text truncation, or fit() cuts code points using the wrong length rule.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fit } from "../protocol/fit.ts";
 
-const root = process.env.TEXT_FIT_SCAN_ROOT ? resolve(process.env.TEXT_FIT_SCAN_ROOT) : join(import.meta.dirname, "..");
+const root = join(import.meta.dirname, "..");
 
 test("fit counts Unicode code points like protocol schema and keeps the last whole character", () => {
   const text = `${"x".repeat(299)}😀`;

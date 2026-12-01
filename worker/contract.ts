@@ -172,7 +172,7 @@ export function resultFrom(
   const base: Result = {
     outcome: message.outcome,
     ...(message.summary !== undefined && { summary: fit(message.summary, 500, "units") }),
-    ...(message.error !== undefined && { error: fit(message.error, 500) }),
+    ...(message.error !== undefined && { error: fit(message.error, 500, "units") }),
     ...(extra.session && { session: extra.session }),
     ...(extra.usage && { usage: extra.usage }),
   };
