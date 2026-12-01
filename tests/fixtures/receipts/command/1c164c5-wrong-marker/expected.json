@@ -1,0 +1,12 @@
+{
+  "reading": {
+    "text": "完成计划\n```json\n{\"later\":[{\"key\":\"continue\",\"at\":\"2026-11-06T16:00:00+08:00\",\"about\":\"继续\"}]}\n```"
+  },
+  "message": {
+    "outcome": "done",
+    "summary": "完成计划",
+    "error": null,
+    "problem": "疑似回执的 JSON 代码块必须标记为 agent-autoloop"
+  },
+  "receipt": null
+}

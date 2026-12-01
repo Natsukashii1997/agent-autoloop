@@ -1,0 +1,25 @@
+{
+  "reading": {
+    "text": "没事可做：已经发过卡了\n\n```agent-autoloop\n{\"ask\":[{\"title\":\"要不要修\",\"text\":\"这个缺陷要不要修\",\"options\":[\"修\",\"不修\"],\"recommend\":0,\"key\":\"k\"}]}\n```",
+    "session": "s",
+    "started": true,
+    "finished": true
+  },
+  "message": {
+    "outcome": "nothing",
+    "summary": "已经发过卡了",
+    "error": null,
+    "problem": null
+  },
+  "receipt": {
+    "ask": [
+      {
+        "title": "要不要修",
+        "text": "这个缺陷要不要修",
+        "options": ["修", "不修"],
+        "recommend": 0,
+        "key": "k"
+      }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "reading": {
+    "text": "好了",
+    "session": "s",
+    "usage": { "input": 16, "output": 2, "cached": 5 },
+    "sessionUsage": { "cost": 0.5 },
+    "finished": true
+  },
+  "message": { "outcome": "done", "summary": "好了", "error": null, "problem": null },
+  "receipt": null
+}

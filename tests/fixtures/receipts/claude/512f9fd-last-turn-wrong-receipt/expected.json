@@ -1,0 +1,14 @@
+{
+  "reading": {
+    "text": "最后\n\n```json\n{\"later\":[{\"key\":\"c\",\"cancel\":true}]}\n```",
+    "session": "s",
+    "finished": true
+  },
+  "message": {
+    "outcome": "done",
+    "summary": "最后",
+    "error": null,
+    "problem": "疑似回执的 JSON 代码块必须标记为 agent-autoloop"
+  },
+  "receipt": null
+}
