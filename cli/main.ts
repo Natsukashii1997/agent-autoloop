@@ -25,6 +25,7 @@ import {
   untilAnswering,
 } from "../host/service.ts";
 import { versionLine } from "../host/version.ts";
+import { loginProcessIsElevated } from "./service-check.ts";
 import { clockFor, colorFor, render, replayCommand, skippedLine } from "./status.ts";
 import { attemptsOf, newFailure, waitingRetry } from "./try.ts";
 
@@ -889,13 +890,16 @@ async function waitForHub() {
     console.error(`系统服务起了，但中台 20 秒内没有应答。看看日志：${log}${last ? `\n\n${last}` : ""}`);
   }
   // A login task asks for the user's limited token, and the built-in Administrator gets the full one all the same.
-  const hub = answering && process.platform === "win32" ? runningUp() : null;
-  if (hub !== null && aboveDesktop(hub)) {
-    removeService();
-    fail(
-      "登录任务拉起的中台拿到了比你的桌面高的完整管理员权限，它派的每个 Agent 也会带着，所以没有装这个任务" +
-        `（Windows 自带的 Administrator 账号会这样）。${startupInstead()}`,
-    );
+  if (answering && process.platform === "win32") {
+    if (loginProcessIsElevated(runningUp(), aboveDesktop)) {
+      const stopped = removeService();
+      if (stopped && stopped.status !== "gone")
+        console.warn(`没能确认中台已停下（进程 ${stopped.pid}），请检查后再试。`);
+      fail(
+        "登录任务拉起的中台拿到了比你的桌面高的完整管理员权限，它派的每个 Agent 也会带着，所以没有装这个任务" +
+          `（Windows 自带的 Administrator 账号会这样）。${startupInstead()}`,
+      );
+    }
   }
 }
 
@@ -923,7 +927,11 @@ async function service(args: string[]) {
     installService();
     return waitForHub();
   }
-  if (args[0] === "remove") return removeService();
+  if (args[0] === "remove") {
+    const stopped = removeService();
+    if (stopped && stopped.status !== "gone") console.warn(`没能确认中台已停下（进程 ${stopped.pid}），请检查后再试。`);
+    return;
+  }
   fail(TAKES.service.usage);
 }
 

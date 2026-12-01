@@ -25,7 +25,8 @@ process.env.PATH = `${fakes}:${process.env.PATH}`;
 const actual = process.platform;
 const onLinux = () => Object.defineProperty(process, "platform", { value: "linux" });
 onLinux();
-const { restartService, serviceRunning, systemUnit, untilAnswering } = await import("../host/service.ts");
+const { restartService, runningUp, serviceRunning, stopUp, systemUnit, untilAnswering } =
+  await import("../host/service.ts");
 
 /** `system` and `user` are the units running; without a user manager every --user call fails, as it does for root. */
 function systemctl({ system = false, user = false, manager = true }) {
@@ -45,6 +46,30 @@ esac
 }
 const called = () => (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : []);
 const userUnits = join(person, ".config", "systemd", "user");
+
+test("a failed process lookup is unknown, not evidence that the hub is gone", () => {
+  writeFileSync(join(home, "up.pid"), String(process.pid));
+  writeFileSync(join(fakes, "ps"), "#!/bin/sh\nexit 126\n");
+  chmodSync(join(fakes, "ps"), 0o755);
+  assert.deepEqual(runningUp(), { status: "unknown", pid: process.pid });
+  writeFileSync(join(fakes, "ps"), "#!/bin/sh\nexit 1\n");
+  assert.deepEqual(runningUp(), { status: "gone" });
+});
+
+test("an empty or invalid up.pid is treated as gone", () => {
+  for (const contents of ["", "not-a-pid"]) {
+    writeFileSync(join(home, "up.pid"), contents);
+    assert.deepEqual(runningUp(), { status: "gone" }, `up.pid contents: ${JSON.stringify(contents)}`);
+  }
+});
+
+test("stopUp returns unknown with the saved PID when it cannot inspect the process", () => {
+  const pid = 12345;
+  writeFileSync(join(home, "up.pid"), String(pid));
+  writeFileSync(join(fakes, "ps"), "#!/bin/sh\nexit 126\n");
+  chmodSync(join(fakes, "ps"), 0o755);
+  assert.deepEqual(stopUp(), { status: "unknown", pid });
+});
 
 test("a system-level unit running counts for what's running, and isn't taken for a service of ours", () => {
   systemctl({ system: true, manager: false });

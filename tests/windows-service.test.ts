@@ -112,24 +112,29 @@ test(
         "the hub has a window on the desktop",
       );
 
-      const first = service.runningUp();
-      assert.ok(first);
+      const firstProbe = service.runningUp();
+      assert.equal(firstProbe.status, "alive");
+      if (firstProbe.status !== "alive") assert.fail("the hub process was not found");
+      const first = firstProbe.pid;
       process.kill(first);
       await until(async () => {
         const now = service.runningUp();
-        return now !== null && now !== first && (await healthy());
+        return now.status === "alive" && now.pid !== first && (await healthy());
       }, "a hub that stopped was not started again");
 
-      const second = service.runningUp();
+      const secondProbe = service.runningUp();
+      assert.equal(secondProbe.status, "alive");
+      if (secondProbe.status !== "alive") assert.fail("the restarted hub process was not found");
+      const second = secondProbe.pid;
       service.restartService();
       await until(() => {
         const now = service.runningUp();
-        return now !== null && now !== second;
+        return now.status === "alive" && now.pid !== second;
       }, "update kept the old process");
 
       service.removeService();
       assert.equal(service.serviceRunning(), false);
-      assert.equal(service.runningUp(), null, "removal left the hub running");
+      assert.equal(service.runningUp().status, "gone", "removal left the hub running");
     } finally {
       service.removeService();
       service.stopUp();
