@@ -185,6 +185,11 @@ test("a hub started by hand is stopped too; a process that only has the old numb
     stdio: "ignore",
   });
   children.push(asIfUp);
+  writeFileSync(
+    join(it.person, "stand-ins", "ps"),
+    `#!/bin/sh\npid="$2"\nkill -0 "$pid" 2>/dev/null || exit 1\nif [ "$pid" = "${asIfUp.pid}" ]; then echo 'agent-autoloop up'; else echo 'sleep 30'; fi\n`,
+  );
+  chmodSync(join(it.person, "stand-ins", "ps"), 0o755);
   writeFileSync(join(it.hub, "up.pid"), String(asIfUp.pid));
   const stopped = new Promise((resolve) => asIfUp.on("exit", resolve));
   assert.equal(it.run(["uninstall", "--yes"]).status, 0);
@@ -197,6 +202,39 @@ test("a hub started by hand is stopped too; a process that only has the old numb
   assert.equal(other.run(["uninstall", "--yes"]).status, 0);
   assert.equal(someoneElse.exitCode, null);
   assert.equal(someoneElse.signalCode, null);
+});
+
+test("uninstall warns when it cannot confirm that the hub stopped, and continues", () => {
+  const it = install();
+  writeFileSync(join(it.person, "stand-ins", "ps"), "#!/bin/sh\nexit 126\n");
+  chmodSync(join(it.person, "stand-ins", "ps"), 0o755);
+  const pid = 12345;
+  writeFileSync(join(it.hub, "up.pid"), String(pid));
+  const done = it.run(["uninstall", "--yes"]);
+  assert.equal(done.status, 0, done.stderr);
+  assert.match(done.stderr, new RegExp(`没能确认中台已停下（进程 ${pid}），请检查后再试`));
+  assert.ok(!existsSync(it.app), "the warning must not block uninstall");
+});
+
+test("uninstall warns when the hub is still alive after the stop deadline, and continues", async () => {
+  const it = install();
+  const hub = spawn(
+    process.execPath,
+    ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)", "agent-autoloop", "up"],
+    { stdio: "ignore" },
+  );
+  children.push(hub);
+  writeFileSync(join(it.hub, "up.pid"), String(hub.pid));
+  const exited = new Promise<void>((resolve) => hub.once("exit", () => resolve()));
+  try {
+    const done = it.run(["uninstall", "--yes"]);
+    assert.equal(done.status, 0, done.stderr);
+    assert.match(done.stderr, new RegExp(`没能确认中台已停下（进程 ${hub.pid}），请检查后再试`));
+    assert.ok(!existsSync(it.app), "the warning must not block uninstall");
+  } finally {
+    hub.kill("SIGKILL");
+    await exited;
+  }
 });
 
 test("AGENT_AUTOLOOP_HOME can name anything: a folder this program didn't make, or the user's home, isn't deleted", () => {

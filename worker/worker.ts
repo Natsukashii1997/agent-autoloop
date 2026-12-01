@@ -2,7 +2,7 @@
 // job. An agent runs detached, in its own process group, writing to files, so the worker can stop and come back and
 // find it still going, or finished. A job is saved before anything slow happens; a result is saved before it's handed
 // in and stays until the hub has taken it.
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -20,9 +20,10 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { HubError, type Hub } from "../protocol/client.ts";
 import { HOME } from "../host/home.ts";
-import { commandLine, processCommand } from "../host/command.ts";
+import { commandLine, PROCESS_LOOKUP_TIMEOUT, processCommand } from "../host/command.ts";
 import type { Job } from "../protocol/job.ts";
 import { addUsage, dateTime, type Notice, type Result } from "../protocol/validate.ts";
 import { adapterFor, type Adapter, type Reading, type Turn, type Usage } from "./agents.ts";
@@ -36,6 +37,7 @@ const TIMEOUT_MINUTES = 180;
 const GRACE = 30_000;
 /** A process told to stop is given this long. */
 const STOP_GRACE = 10_000;
+const execFileAsync = promisify(execFile);
 const REPAIRS = 2;
 const KEEP_DAYS = 14;
 /** A worker can run for months, so clearing can't wait for it to start again. */
@@ -67,9 +69,15 @@ type Entry = {
   finishedAt?: number;
   told?: string;
   stopping?: number;
-  why?: "cancel" | "timeout" | "finished";
+  why?: StopReason;
   result?: Result;
 };
+type StopReason = "cancel" | "timeout" | "finished";
+type ProcessStatus = "alive" | "gone" | "unknown";
+
+function assertNever(value: never): never {
+  throw new Error(`Unhandled value: ${String(value)}`);
+}
 export type WorkerHub = Pick<Hub, "work" | "started" | "result">;
 export type WorkerOptions = {
   hub: WorkerHub;
@@ -116,18 +124,18 @@ const files = (entry: Entry) => ({
 const quoted = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;
 const marker = (entry: Entry) => `agent-autoloop-run:${entry.run}:${entry.attempt}:${entry.turn}`;
 
-/** Whether the run's process is still going: false when it is gone, null when we could not look. */
-async function alive(entry: Entry): Promise<boolean | null> {
-  if (!entry.pid) return false;
+/** Whether the run's process is alive, gone, or unknown. */
+async function alive(entry: Entry): Promise<ProcessStatus> {
+  if (!entry.pid) return "gone";
   try {
     const command = await processCommand(entry.pid);
-    return command.includes(marker(entry));
+    return command.includes(marker(entry)) ? "alive" : "gone";
   } catch (error) {
     // A process that is gone makes ps exit with status 1; anything else (EPERM, EACCES, a spawn
     // failure) means we could not look, which is not the same as it being gone.
     const status = (error as { code?: unknown }).code;
-    if (process.platform !== "win32" && status === 1) return false;
-    return null;
+    if (process.platform !== "win32" && status === 1) return "gone";
+    return "unknown";
   }
 }
 
@@ -138,27 +146,32 @@ function signal(entry: Entry, name: NodeJS.Signals, child?: ChildProcess) {
   } catch {}
 }
 
-/** Whether anything in the run's group is still going, null when we could not look. */
-async function groupAlive(entry: Entry): Promise<boolean | null> {
+/** Whether any process in the run's group is alive, gone, or unknown. */
+async function groupAlive(entry: Entry): Promise<ProcessStatus> {
   // The wrapper can die before a child; zombies have already stopped and only their parent can reap them.
-  if (!entry.pid) return false;
+  if (!entry.pid) return "gone";
   if (process.platform === "win32") return alive(entry);
   try {
-    return execFileSync("ps", ["-ax", "-o", "pgid=", "-o", "stat="], { encoding: "utf8" })
+    const { stdout } = await execFileAsync("ps", ["-ax", "-o", "pgid=", "-o", "stat="], {
+      encoding: "utf8",
+      timeout: PROCESS_LOOKUP_TIMEOUT,
+    });
+    const found = stdout
       .trim()
       .split("\n")
       .some((line) => {
         const [group, state] = line.trim().split(/\s+/);
         return Number(group) === entry.pid && !state.startsWith("Z");
       });
+    return found ? "alive" : "gone";
   } catch {
     // ps itself may be missing or blocked in a sandbox. This group was started here, so it can be asked about
     // directly: no such group is gone, anything else means it couldn't be looked at.
     try {
       process.kill(-entry.pid, 0);
-      return true;
+      return "alive";
     } catch (failure) {
-      return (failure as NodeJS.ErrnoException).code === "ESRCH" ? false : null;
+      return (failure as NodeJS.ErrnoException).code === "ESRCH" ? "gone" : "unknown";
     }
   }
 }
@@ -429,15 +442,23 @@ export function createWorker({
     if (seen.session) entry.session = seen.session;
     const usage = entry.usage && { usage: entry.usage };
     const known = session && { session };
-    if (entry.why === "cancel") return endWith(entry, { outcome: "cancelled", summary: "已停止", ...known, ...usage });
-    if (entry.why === "timeout") {
-      const minutes = entry.job.agent.timeout ?? TIMEOUT_MINUTES;
-      // Past the grace period with a group that could be neither looked at nor signalled, nothing watched this run stop:
-      // 已停止 there is a claim about a fact nobody observed, and it is the line the owner reads on the third failure.
-      const stopped = unseen ? "停止信号发出后没能确认进程组已结束，进程可能还在" : "已停止";
-      const error = `超过 ${minutes} 分钟还没结束，${stopped}`;
-      if (entry.repairs) return discardReceipt(entry, adapter, error);
-      return endWith(entry, { outcome: "failed", error, ...known, ...usage });
+    switch (entry.why) {
+      case "cancel":
+        return endWith(entry, { outcome: "cancelled", summary: "已停止", ...known, ...usage });
+      case "timeout": {
+        const minutes = entry.job.agent.timeout ?? TIMEOUT_MINUTES;
+        // Past the grace period with a group that could be neither looked at nor signalled, nothing watched this run stop:
+        // 已停止 there is a claim about a fact nobody observed, and it is the line the owner reads on the third failure.
+        const stopped = unseen ? "停止信号发出后没能确认进程组已结束，进程可能还在" : "已停止";
+        const error = `超过 ${minutes} 分钟还没结束，${stopped}`;
+        if (entry.repairs) return discardReceipt(entry, adapter, error);
+        return endWith(entry, { outcome: "failed", error, ...known, ...usage });
+      }
+      case "finished":
+      case undefined:
+        break;
+      default:
+        return assertNever(entry.why);
     }
     if (seen.error !== undefined || !seen.text?.trim()) {
       const error = seen.error || "没留下结果";
@@ -506,33 +527,58 @@ export function createWorker({
     if (entry.stopping !== undefined) {
       const going = await groupAlive(entry);
       const overdue = now() - entry.stopping > STOP_GRACE;
-      if (going === true) {
-        if (overdue) signal(entry, "SIGKILL", child);
-        return;
+      switch (going) {
+        case "alive":
+          if (overdue) signal(entry, "SIGKILL", child);
+          return;
+        case "unknown":
+          // The forced kill is the last thing that can be done to it, and whether it worked can't be seen.
+          if (!overdue) return;
+          if (process.platform !== "win32" || child) signal(entry, "SIGKILL", child);
+          // A turn that was over, or a timeout, ends on what it said: `failed` there is tried again, redoing work done.
+          switch (entry.why) {
+            case "cancel":
+              // Reporting `cancelled` would release the item while a process may still be in it, which the protocol forbids
+              // (docs/protocol.md: 确认组内没有活进程后才交 cancelled). A cancelled run's `failed` isn't tried again.
+              return endWith(entry, {
+                outcome: "failed",
+                error: "停止信号发出后没能确认进程组已结束：这一轮按没跑成记，不再重试，进程可能还在。",
+              });
+            case "timeout":
+            case "finished":
+            case undefined:
+              return conclude(entry, adapter, exitCode(), true);
+            default:
+              return assertNever(entry.why);
+          }
+        case "gone":
+          return conclude(entry, adapter, exitCode());
+        default:
+          return assertNever(going);
       }
-      if (going === null) {
-        // The forced kill is the last thing that can be done to it, and whether it worked can't be seen.
-        if (!overdue) return;
-        if (process.platform !== "win32" || child) signal(entry, "SIGKILL", child);
-        // A turn that was over, or a timeout, ends on what it said: `failed` there is tried again, redoing work done.
-        if (entry.why !== "cancel") return conclude(entry, adapter, exitCode(), true);
-        // Reporting `cancelled` would release the item while a process may still be in it, which the protocol forbids
-        // (docs/protocol.md: 确认组内没有活进程后才交 cancelled). A cancelled run's `failed` isn't tried again.
-        return endWith(entry, {
-          outcome: "failed",
-          error: "停止信号发出后没能确认进程组已结束：这一轮按没跑成记，不再重试，进程可能还在。",
-        });
-      }
-      return conclude(entry, adapter, exitCode());
     }
     if (existsSync(exit)) return conclude(entry, adapter, exitCode());
     // The shell can publish its exit between the first file check and ps returning.
     // A Windows supervisor started here already has a process handle and an exit watcher.
-    const looking = child ? child.exitCode === null && child.signalCode === null : await alive(entry);
-    if (looking === false) return conclude(entry, adapter, exitCode());
-    // Unable to look, the run counts as still going, so its timeout and its finished turn still end it.
-    if (looking === null && !blind) log(`couldn't inspect processes; runs count as going until they end or time out`);
-    blind = looking === null;
+    const looking: ProcessStatus = child
+      ? child.exitCode === null && child.signalCode === null
+        ? "alive"
+        : "gone"
+      : await alive(entry);
+    switch (looking) {
+      case "gone":
+        return conclude(entry, adapter, exitCode());
+      case "alive":
+        blind = false;
+        break;
+      case "unknown":
+        // Unable to look, the run counts as still going, so its timeout and its finished turn still end it.
+        if (!blind) log(`couldn't inspect processes; runs count as going until they end or time out`);
+        blind = true;
+        break;
+      default:
+        assertNever(looking);
+    }
     const seen = read(entry, adapter, null);
     // Kept as soon as it's read: if the end can't be read, the one made up at launch may be nothing its CLI knows of.
     if (seen.session && seen.session !== entry.session) {
@@ -563,13 +609,26 @@ export function createWorker({
     }
   }
 
-  async function stop(entry: Entry, why: NonNullable<Entry["why"]>) {
+  async function stop(entry: Entry, why: StopReason) {
     if (entry.stopping !== undefined || entry.result) return;
     entry.stopping = now();
     entry.why = why;
     save(entry);
     const child = supervisor(entry);
-    if (child || process.platform !== "win32" || (await alive(entry)) === true) signal(entry, "SIGTERM", child);
+    if (child || process.platform !== "win32") signal(entry, "SIGTERM", child);
+    else {
+      const status = await alive(entry);
+      switch (status) {
+        case "alive":
+          signal(entry, "SIGTERM", child);
+          break;
+        case "gone":
+        case "unknown":
+          break;
+        default:
+          assertNever(status);
+      }
+    }
     log(`run ${entry.run}: stopping (${why})`);
   }
 

@@ -1,7 +1,7 @@
 // Everything this machine does, in one process: the hub, the worker and its channels, whichever config.json says. They
 // speak the same protocol to each other here as they would across the world. A stop leaves agents running: they're
 // detached, and the worker finds them again when it's back.
-import { existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { loadChannel } from "./channels.ts";
 import { cantListen, parseListen, readConfig, type ChannelConfig } from "./config.ts";
@@ -15,10 +15,19 @@ const log = (who: string) => (line: string) => console.log(`${new Date().toISOSt
 
 /** Only one of these per install: a second would take work beside the first. */
 function lock() {
-  const running = runningUp();
-  // Its own number is what was left behind: pid 1 every time in a container, and a matter of luck after a restart.
-  if (running !== null && running !== process.pid) throw new Error(`已经在跑了（进程 ${running}）`);
   const file = path.join(HOME, "up.pid");
+  let savedPid: number | undefined;
+  try {
+    const value = Number(readFileSync(file, "utf8").trim());
+    if (Number.isSafeInteger(value) && value > 0) savedPid = value;
+  } catch {}
+  const isOwnPid = savedPid === process.pid;
+  if (!isOwnPid) {
+    const probe = runningUp();
+    if (probe.status === "unknown") throw new Error("无法确认接单程序是否已在运行，暂不启动第二个实例");
+    // Its own number is what was left behind: pid 1 every time in a container, and a matter of luck after a restart.
+    if (probe.status === "alive" && probe.pid !== process.pid) throw new Error(`已经在跑了（进程 ${probe.pid}）`);
+  }
   writeFileSync(file, String(process.pid));
   return () => {
     try {
