@@ -2,6 +2,7 @@
 // rather than trusting its own last response, and a failure is left for the hub's retry to pick up where it stands.
 import { settings, type Live, type Settings } from "./project.ts";
 import type { Finding, Reviewed } from "./review.ts";
+import { fit } from "../../protocol/fit.ts";
 
 export type DeliveryIO = {
   api(path: string, body?: any, method?: string): Promise<any>;
@@ -68,7 +69,7 @@ const labels = (pr: any) => new Set<string>((pr.labels ?? []).map((label: any) =
 const newestFirst = (a: any, b: any) => b.id - a.id;
 
 export const status = (io: DeliveryIO, head: string, context: string, state: string, description: string) =>
-  io.api(`statuses/${head}`, { state, context, description: [...description].slice(0, 140).join("") }, "POST");
+  io.api(`statuses/${head}`, { state, context, description: fit(description, 140) }, "POST");
 
 export async function disableAuto(number: number, io: DeliveryIO) {
   let cause: unknown;

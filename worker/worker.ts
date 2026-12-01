@@ -26,7 +26,8 @@ import { commandLine, processCommand } from "../host/command.ts";
 import type { Job } from "../protocol/job.ts";
 import { addUsage, dateTime, type Notice, type Result } from "../protocol/validate.ts";
 import { adapterFor, type Adapter, type Reading, type Turn, type Usage } from "./agents.ts";
-import { fit, promptFor, readMessage, repairPrompt, resultFrom } from "./contract.ts";
+import { promptFor, readMessage, repairPrompt, resultFrom } from "./contract.ts";
+import { fit } from "../protocol/fit.ts";
 import { loadUsage, saveUsage, usageDelta } from "./usage.ts";
 
 const RUNS = path.join(HOME, "worker", "runs");
@@ -379,7 +380,7 @@ export function createWorker({
       save(entry);
       launch(entry, adapter, entry.prompt);
     } catch (error) {
-      endWith(entry, { outcome: "failed", error: fit(String((error as Error).message ?? error), 500) });
+      endWith(entry, { outcome: "failed", error: fit(String((error as Error).message ?? error), 500, "units") });
     }
   }
 
@@ -454,12 +455,12 @@ export function createWorker({
           launch(entry, adapter, entry.prompt);
           return;
         } catch (failure) {
-          return endWith(entry, { outcome: "failed", error: fit(String(failure), 500) });
+          return endWith(entry, { outcome: "failed", error: fit(String(failure), 500, "units") });
         }
       }
       // The hub refuses a whole result with a time it can't read, and the run would wait for a result that never comes.
       const limited = dateTime(seen.limitedUntil) && { limitedUntil: seen.limitedUntil };
-      return endWith(entry, { outcome: "failed", error: fit(error, 500), ...limited, ...known, ...usage });
+      return endWith(entry, { outcome: "failed", error: fit(error, 500, "units"), ...limited, ...known, ...usage });
     }
     const { result, problem } = resultFrom(readMessage(seen.text), { session, usage: entry.usage });
     if (entry.repairs && !problem && result.outcome === "failed") return discardReceipt(entry, adapter, result.error!);
@@ -486,7 +487,7 @@ export function createWorker({
     try {
       adapter = await adapterFor(entry.job.agent.use);
     } catch (error) {
-      return endWith(entry, { outcome: "failed", error: fit(String((error as Error).message), 500) });
+      return endWith(entry, { outcome: "failed", error: fit(String((error as Error).message), 500, "units") });
     }
     if (entry.turn === 0) {
       // The worker stopped while starting it, before anything was launched.
@@ -497,7 +498,10 @@ export function createWorker({
         });
         return launch(entry, adapter, entry.prompt);
       } catch (error) {
-        return endWith(entry, { outcome: "failed", error: fit(String((error as Error).message ?? error), 500) });
+        return endWith(entry, {
+          outcome: "failed",
+          error: fit(String((error as Error).message ?? error), 500, "units"),
+        });
       }
     }
     const { exit } = files(entry);

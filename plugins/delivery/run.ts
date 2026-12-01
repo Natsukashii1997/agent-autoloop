@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import { fit } from "../../protocol/fit.ts";
 import { createIO, gh, isGitHubHiccup, type DeliveryOptions } from "./github.ts";
 import {
   ChecksStillRunning,
@@ -117,7 +118,7 @@ async function handoff(
     const message = error instanceof Error ? error.message : String(error);
     console.error(`交付出错：${message}`);
     const said = String((error as { stderr?: unknown })?.stderr ?? "").trim() || message;
-    const cause = [...(said.split("\n").find((line) => line.trim()) ?? "").trim()].slice(0, 60).join("");
+    const cause = fit((said.split("\n").find((line) => line.trim()) ?? "").trim(), 60);
     const canReturn = !!pr && hasLabel(pr, "deliver");
     const retry = retryHandoff(
       timers,
