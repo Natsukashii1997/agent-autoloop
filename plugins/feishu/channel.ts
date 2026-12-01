@@ -8,7 +8,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import type { Card, ChannelContext } from "../../host/channels.ts";
 import { eachLine } from "../../host/lines.ts";
 import { commandLine } from "../../host/command.ts";
-import { fit } from "../../worker/contract.ts";
+import { fit } from "../../protocol/fit.ts";
 
 /** Feishu sends these values as JSON in a string, which may be empty. */
 function safeJson(text: unknown): any {
