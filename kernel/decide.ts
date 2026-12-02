@@ -34,6 +34,7 @@ import {
   type Rejected,
   type Result,
 } from "../protocol/validate.ts";
+import { fit } from "../protocol/fit.ts";
 
 export type Input = { type: string; args: any[] };
 
@@ -373,7 +374,8 @@ const ruleGone = (rule: string, what = "排着的这一轮"): [string, string] =
 /** Enough of what a look-again was for to know it again: it can run to thousands of characters. */
 function opening(about: string) {
   const chars = [...about.replace(/\s+/g, " ").trim()];
-  return chars.length > 60 ? `${chars.slice(0, 60).join("")}…` : chars.join("");
+  const title = chars.join("");
+  return chars.length > 60 ? `${fit(title, 60)}…` : title;
 }
 
 /**
@@ -966,7 +968,7 @@ const HANDLERS: Record<string, (draft: Draft, ...args: any[]) => unknown> = {
         : delivery.tries >= RESEND_AT.length
           ? { given_up: 1 }
           : { not_before: iso(firstTry + RESEND_AT[delivery.tries] * MINUTE) };
-    put(draft, "deliveries", `${id}:${channel}`, { ...next, error: [...String(error)].slice(0, 300).join("") });
+    put(draft, "deliveries", `${id}:${channel}`, { ...next, error: fit(String(error), 300) });
   },
   sweep,
   tick,

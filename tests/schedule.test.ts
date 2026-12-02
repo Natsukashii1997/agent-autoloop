@@ -334,6 +334,31 @@ test("a look-again coming due after its rule has gone is kept on record, starts 
   }
 });
 
+test("a look-again with forty emoji doesn't get an ellipsis", () => {
+  clean();
+  ingest("app", { id: "1", type: "feedback.new", subject: "#1" }, at(0));
+  const job = claim("w1", at(0))!;
+  const about = "😀".repeat(40);
+  finish(
+    job.run,
+    job.token,
+    { outcome: "done", later: [{ key: "recheck", at: new Date(at(60)).toISOString(), about }] },
+    at(1),
+  );
+  const before = readFileSync(rulesFile, "utf8");
+  const changed = JSON.parse(before);
+  changed.rules = changed.rules.filter((rule: { name: string }) => rule.name !== "意见");
+  writeFileSync(rulesFile, JSON.stringify(changed));
+  try {
+    tick(at(60));
+    const told = one<{ text: string }>("SELECT text FROM cards WHERE state = 'open'")!;
+    assert.ok(!told.text.includes("…"));
+  } finally {
+    writeFileSync(rulesFile, before);
+    reloadRules();
+  }
+});
+
 test("a clock set back doesn't run the same scheduled moment twice, even with the schedule changed meanwhile", () => {
   clean();
   tick(at(0));

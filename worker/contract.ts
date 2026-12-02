@@ -3,6 +3,7 @@
 // all checked at the door. What people wrote stays in the context file, marked as data. Everything else an Agent wants
 // of the hub it writes in a receipt, so it needs no tool, no key and no connection to the hub at all.
 import { InputError } from "../kernel/errors.ts";
+import { fit } from "../protocol/fit.ts";
 import type { Job } from "../protocol/job.ts";
 import { parseResult, type Result } from "../protocol/validate.ts";
 
@@ -109,13 +110,6 @@ type Message = {
   problem?: string;
 };
 
-/** Keep a field within its UTF-16 unit limit without splitting a character. The source plugins cap event words the same way. */
-export function fit(text: string, limit: number) {
-  if (text.length <= limit) return text;
-  const cut = text.slice(0, limit);
-  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
-}
-
 /** How the run ended is on the first line; what it wants of the hub in its last receipt. */
 export function readMessage(said: string): Message {
   const blocks = [...said.matchAll(BLOCK)];
@@ -177,8 +171,8 @@ export function resultFrom(
 ): { result: Result; problem?: string } {
   const base: Result = {
     outcome: message.outcome,
-    ...(message.summary !== undefined && { summary: fit(message.summary, 500) }),
-    ...(message.error !== undefined && { error: fit(message.error, 500) }),
+    ...(message.summary !== undefined && { summary: fit(message.summary, 500, "units") }),
+    ...(message.error !== undefined && { error: fit(message.error, 500, "units") }),
     ...(extra.session && { session: extra.session }),
     ...(extra.usage && { usage: extra.usage }),
   };
