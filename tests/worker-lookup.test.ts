@@ -269,6 +269,70 @@ test("a stopped run whose group can't be seen is reported as failed, never as ca
   assert.match(String(results[0].error), /没能确认/, "the reason has to say what wasn't seen");
 });
 
+test("a stopped run whose process-group lookup times out stays unknown and does not block the worker", async () => {
+  writeFileSync(join(bin, "ps"), `#!/bin/sh\nexec /bin/sleep 10\n`, { mode: 0o755 });
+  chmodSync(join(bin, "ps"), 0o755);
+  process.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
+  const group = ownGroup();
+  const clean = stoppedRun(24, group.pid);
+  const results: any[] = [];
+  const originalKill = process.kill;
+  let beats = 0;
+  const beat = setInterval(() => beats++, 10);
+  try {
+    process.kill = ((target: number, signal?: string | number) => {
+      if (target === -group.pid) {
+        const error = new Error("operation not permitted") as NodeJS.ErrnoException;
+        error.code = "EPERM";
+        throw error;
+      }
+      return originalKill(target, signal as NodeJS.Signals);
+    }) as typeof process.kill;
+    await idleWorker(results).tick();
+  } finally {
+    clearInterval(beat);
+    process.kill = originalKill;
+    group.kill();
+    clean();
+  }
+  assert.ok(beats >= 100, `the worker must keep running while the process lookup times out; got ${beats} beats`);
+  assert.equal(results.length, 1, "the stopped run was not handed in");
+  assert.equal(results[0].outcome, "failed", "an unknown group must never be reported as cancelled");
+  assert.match(String(results[0].error), /没能确认/, "the result must say the group could not be confirmed");
+});
+
+test("a stopped run whose ps executable is missing stays unknown when the group cannot be inspected", async () => {
+  const originalPath = process.env.PATH;
+  const emptyBin = join(scratch, "no-commands");
+  mkdirSync(emptyBin, { recursive: true });
+  process.env.PATH = emptyBin;
+  const group = ownGroup();
+  const clean = stoppedRun(25, group.pid);
+  const results: any[] = [];
+  const originalKill = process.kill;
+  const started = Date.now();
+  try {
+    process.kill = ((target: number, signal?: string | number) => {
+      if (target === -group.pid) {
+        const error = new Error("operation not permitted") as NodeJS.ErrnoException;
+        error.code = "EPERM";
+        throw error;
+      }
+      return originalKill(target, signal as NodeJS.Signals);
+    }) as typeof process.kill;
+    await idleWorker(results).tick();
+  } finally {
+    process.kill = originalKill;
+    process.env.PATH = originalPath;
+    group.kill();
+    clean();
+  }
+  assert.ok(Date.now() - started < 1_000, "a missing ps executable should be reported without waiting for timeout");
+  assert.equal(results.length, 1, "the stopped run was not handed in");
+  assert.equal(results[0].outcome, "failed", "an unknown group must never be reported as cancelled");
+  assert.match(String(results[0].error), /没能确认/);
+});
+
 test("a stopped run whose group is gone is cancelled even when ps can't run", async () => {
   psCannotRun();
   const group = ownGroup();

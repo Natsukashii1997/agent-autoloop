@@ -21,6 +21,27 @@ const freePort = () =>
     });
   });
 
+test("up starts when its own saved PID cannot be inspected", () => {
+  const home = mkdtempSync(join(tmpdir(), "agent-autoloop-up-unknown-self-"));
+  const standIns = join(home, "stand-ins");
+  mkdirSync(standIns);
+  writeFileSync(join(standIns, "ps"), "#!/bin/sh\nexit 126\n", { mode: 0o755 });
+  writeFileSync(join(home, "up.pid"), "0");
+  writeFileSync(join(home, "config.json"), JSON.stringify({ url: "http://127.0.0.1:3350" }));
+  const env = { ...process.env, AGENT_AUTOLOOP_HOME: home, PATH: `${standIns}:${process.env.PATH}` };
+  const wrote = 'printf %s "$$" > "$AGENT_AUTOLOOP_HOME/up.pid"; exec "$@"';
+  try {
+    const started = spawnSync("/bin/sh", ["-c", wrote, "sh", process.execPath, ...program, "up"], {
+      env,
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    assert.equal(started.status, 0, started.stderr);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("a number left in up.pid that is now its own doesn't stop it starting; a second one still can't", async (t) => {
   const home = mkdtempSync(join(tmpdir(), "agent-autoloop-up-lock-"));
   const standIns = join(home, "stand-ins");
