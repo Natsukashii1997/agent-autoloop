@@ -1,0 +1,22 @@
+{
+  "exitCode": 0,
+  "reading": {
+    "text": "问了一个问题\n\n```agent-autoloop\n{\"ask\":[{\"title\":\"选一个颜色\",\"text\":\"试跑\",\"options\":[\"蓝色\",\"绿色\"],\"key\":\"color\"}]}\n```"
+  },
+  "message": {
+    "outcome": "done",
+    "summary": "问了一个问题",
+    "error": null,
+    "problem": null
+  },
+  "receipt": {
+    "ask": [
+      {
+        "title": "选一个颜色",
+        "text": "试跑",
+        "options": ["蓝色", "绿色"],
+        "key": "color"
+      }
+    ]
+  }
+}

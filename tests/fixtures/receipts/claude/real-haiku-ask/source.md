@@ -1,0 +1,1 @@
+来源：2026-12-07 本机（Apple M5，Node 24.16，Claude Code 命令行）真机录制：`node scripts/real-agents.ts claude --keep <目录>`，模型 claude-haiku-5-5，第 1 轮（先提问，回执里带 ask）原样输出 stdout-1.log。用 `node scripts/receipt-fixture.ts claude <轮次目录> <本目录>` 生成：开头的 system init 只留会话、模型、版本几项，commands_changed 的命令清单清空（都是录制机器的设置），系统临时目录换成 /tmp/agent-autoloop-real，主目录换成 ~；脚本核对过脱敏前后解析结果相同。

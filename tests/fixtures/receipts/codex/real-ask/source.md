@@ -1,0 +1,1 @@
+来源：2026-12-07 本机（Apple M5，Node 24.16，Codex 命令行，配置里的默认模型，effort low）真机录制：`node scripts/real-agents.ts codex --keep <目录>`，第 1 轮（先提问，回执里带 ask）原样输出 stdout-1.log 和 stderr-1.log。用 `node scripts/receipt-fixture.ts codex <轮次目录> <本目录>` 生成：系统临时目录换成 /tmp/agent-autoloop-real，主目录换成 ~；脚本核对过脱敏前后解析结果相同。
