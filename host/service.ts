@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { HOME } from "./home.ts";
 import { stablePath } from "./node-path.ts";
-import { powershell, processCommandSync, psQuote } from "./command.ts";
+import { powershell, processCommandSync, processGone, psQuote } from "./command.ts";
 
 const PROGRAM = path.join(import.meta.dirname, "..", "bin", "agent-autoloop.ts");
 /** Another install on this machine (another AGENT_AUTOLOOP_HOME) has a service of its own. */
@@ -72,7 +72,8 @@ function installWindowsService() {
   }
   // Stopping the task ends wscript, not the hub it started; that one, or one started by hand, is stopped after it.
   powershell(`$task = ${task()}; if ($task.State -eq 'Running') { $task | Stop-ScheduledTask }`);
-  stopUp();
+  const stopped = stopUp();
+  if (stopped.status !== "gone") console.warn(`没能确认中台已停下（进程 ${stopped.pid}），请检查后再试。`);
   powershell(`Start-ScheduledTask -TaskName ${psQuote(label())}`);
 }
 
@@ -200,7 +201,7 @@ export function installService() {
   }
 }
 
-export function removeService() {
+export function removeService(): StopUpResult | undefined {
   if (process.platform === "win32") {
     const removed =
       powershell(`$task = ${task()}; if ($task -and $task.Actions.Arguments.Contains(${psQuote(windowsArgument(BACKGROUND))})) {
@@ -209,7 +210,9 @@ export function removeService() {
       'removed'
     }`);
     // Stopping the task ends wscript, not the hub it started, and nothing starts that again now.
-    if (removed === "removed") stopUp();
+    if (removed === "removed") {
+      return stopUp();
+    }
     return;
   }
   const file = process.platform === "darwin" ? plistFile() : unitFile();
@@ -229,26 +232,52 @@ export function removeService() {
   }
 }
 
+export type RunningUp = { status: "alive"; pid: number } | { status: "gone" } | { status: "unknown"; pid: number };
+export type StopUpResult = { status: "gone" } | { status: "alive"; pid: number } | { status: "unknown"; pid: number };
+
 /** The process that left its number in up.pid, if it still is that process: the number may be someone else's by now. */
-export function runningUp() {
+export function runningUp(): RunningUp {
   const file = path.join(HOME, "up.pid");
-  if (!existsSync(file)) return null;
-  const pid = readFileSync(file, "utf8").trim();
-  let command = "";
+  let contents: string;
   try {
-    command = processCommandSync(Number(pid));
-  } catch {}
-  return /agent-autoloop(\.ts)?"? up\b/.test(command) ? Number(pid) : null;
+    contents = readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { status: "gone" } as const;
+    throw error;
+  }
+  const pid = Number(contents.trim());
+  if (!Number.isSafeInteger(pid) || pid <= 0) return { status: "gone" } as const;
+  let command: string;
+  try {
+    command = processCommandSync(pid);
+  } catch (error) {
+    if (process.platform !== "win32" && (error as { status?: unknown }).status === 1)
+      return processGone(pid) ? ({ status: "gone" } as const) : ({ status: "unknown", pid } as const);
+    return { status: "unknown", pid } as const;
+  }
+  return /agent-autoloop(\.ts)?"? up\b/.test(command)
+    ? ({ status: "alive", pid } as const)
+    : ({ status: "gone" } as const);
 }
 
 /** Stopping a service returns before its process is gone, and one started by hand has no service to stop it. */
-export function stopUp() {
-  const pid = runningUp();
-  if (pid === null) return;
+export function stopUp(): StopUpResult {
+  const probe = runningUp();
+  if (probe.status === "gone") return { status: "gone" } as const;
+  if (probe.status === "unknown") return { status: "unknown", pid: probe.pid } as const;
+  const { pid } = probe;
   try {
     process.kill(pid, "SIGTERM");
   } catch {}
-  for (let tries = 0; tries < 50 && runningUp() !== null; tries++) pause(100);
+  for (let tries = 0; tries < 50; tries++) {
+    const state = runningUp();
+    if (state.status === "gone") return state;
+    if (state.status === "unknown") return { status: "unknown", pid: state.pid };
+    pause(100);
+  }
+  const remaining = runningUp();
+  if (remaining.status === "gone") return remaining;
+  return remaining.status === "unknown" ? { status: "unknown", pid: remaining.pid } : remaining;
 }
 
 /** The service this program installs and can restart. */

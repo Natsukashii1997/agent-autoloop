@@ -6,6 +6,17 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
+export const PROCESS_LOOKUP_TIMEOUT = 5_000;
+
+/** Confirm that a failed process lookup really means the PID no longer exists. */
+export function processGone(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
+  }
+}
 
 /** Windows looks for a bare program name in its working folder first, and an Agent can write to a turn's folder. */
 export const POWERSHELL = path.join(
@@ -101,10 +112,21 @@ const commandOf = (pid: number): [string, string[]] =>
     : ["ps", ["-p", String(pid), "-o", "command="]];
 
 export function processCommandSync(pid: number) {
-  return execFileSync(...commandOf(pid), { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+  return execFileSync(...commandOf(pid), {
+    encoding: "utf8",
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: PROCESS_LOOKUP_TIMEOUT,
+  });
 }
 
 /** Without stopping the process while it looks: the worker shares one with the hub, and PowerShell takes over a second to start. */
 export async function processCommand(pid: number) {
-  return (await execFileAsync(...commandOf(pid), { encoding: "utf8", windowsHide: true })).stdout;
+  return (
+    await execFileAsync(...commandOf(pid), {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: PROCESS_LOOKUP_TIMEOUT,
+    })
+  ).stdout;
 }

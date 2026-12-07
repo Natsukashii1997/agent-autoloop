@@ -39,8 +39,8 @@ export async function uninstall(yes: boolean, ask: ((question: string) => Promis
       return;
     }
   }
-  removeService();
-  stopUp();
+  const stopped = removeService() ?? stopUp();
+  if (stopped.status !== "gone") console.warn(`没能确认中台已停下（进程 ${stopped.pid}），请检查后再试。`);
   removeLinks();
   const installedApp = path.join(HOME, "app");
   if (existsSync(installedApp) && realpathSync(installedApp) === realpathSync(ROOT)) {
