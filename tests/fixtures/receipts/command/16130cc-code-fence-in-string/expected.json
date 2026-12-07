@@ -1,0 +1,29 @@
+{
+  "reading": {
+    "text": "看了最近的 issue\n\n```agent-autoloop\n{\"events\":[{\"id\":\"issue-1\",\"type\":\"issues.opened\",\"subject\":\"#1\",\"summary\":\"没有代码块\",\"detail\":\"正文\"},{\"id\":\"issue-2\",\"type\":\"issues.opened\",\"subject\":\"#2\",\"summary\":\"有代码块\",\"detail\":\"步骤：\\n```sh\\nls\\n```\\n```agent-autoloop\\n{}\\n```\"}]}\n```\n"
+  },
+  "message": {
+    "outcome": "done",
+    "summary": "看了最近的 issue",
+    "error": null,
+    "problem": null
+  },
+  "receipt": {
+    "events": [
+      {
+        "id": "issue-1",
+        "type": "issues.opened",
+        "subject": "#1",
+        "summary": "没有代码块",
+        "detail": "正文"
+      },
+      {
+        "id": "issue-2",
+        "type": "issues.opened",
+        "subject": "#2",
+        "summary": "有代码块",
+        "detail": "步骤：\n```sh\nls\n```\n```agent-autoloop\n{}\n```"
+      }
+    ]
+  }
+}

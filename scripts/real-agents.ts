@@ -1,13 +1,18 @@
 // Failure modes: a real CLI never finishes; a receipt is unreadable; the answer loses the session; cleanup leaves a child
 // process or a test database. Codex uses its configured model; Claude is pinned to Haiku. All launches share a three-turn ceiling.
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir, cpus } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const use = process.argv[2];
-assert.ok(["codex", "claude"].includes(use), "用法：node scripts/real-agents.ts codex|claude");
+// --keep <dir> copies each turn's raw output there before the test home is removed, to record receipt fixtures from.
+const keep = process.argv[3] === "--keep" && process.argv[4] ? resolve(process.argv[4]) : undefined;
+assert.ok(
+  ["codex", "claude"].includes(use) && (process.argv.length === 3 || keep),
+  "用法：node scripts/real-agents.ts codex|claude [--keep 目录]",
+);
 const home = mkdtempSync(join(tmpdir(), `agent-autoloop-real-${use}-`));
 process.env.AGENT_AUTOLOOP_HOME = home;
 process.env.AGENT_AUTOLOOP_RULES = join(home, "rules.json");
@@ -106,6 +111,8 @@ try {
         process.kill(process.platform === "win32" ? entry.pid : -entry.pid, "SIGKILL");
       } catch {}
     }
+  // Handed-in runs are no longer among the worker's entries, but their folders stay until cleared.
+  if (keep) cpSync(join(home, "worker", "runs"), keep, { recursive: true });
   server.closeAllConnections();
   await new Promise<void>((resolve) => server.close(() => resolve()));
   hub.db.close();

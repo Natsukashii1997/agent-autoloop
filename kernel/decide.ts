@@ -22,19 +22,18 @@ import {
   workers,
 } from "./query.ts";
 import { cronOf, eventRule, ruleOf, SCHEDULE, typeMatches, type Rule, type Rules } from "./rules.ts";
+import { addUsage, parseEvent, parseResult, type Later, type Rejected, type Result } from "../protocol/validate.ts";
+import { fit } from "../protocol/fit.ts";
 import {
-  addUsage,
   ANSWER_BY,
   ANSWER_REF,
   ANSWER_TEXT,
+  DELIVERY_ERROR,
   DELIVERY_REF,
-  parseEvent,
-  parseResult,
-  type Later,
-  type Rejected,
-  type Result,
-} from "../protocol/validate.ts";
-import { fit } from "../protocol/fit.ts";
+  PAUSE_REASON,
+  SESSION,
+  SESSION_LINK,
+} from "../protocol/limits.ts";
 
 export type Input = { type: string; args: any[] };
 
@@ -746,7 +745,6 @@ function knownRule(draft: Draft, name: string) {
   throw new NotFound(`没有这条规则：${name}`);
 }
 
-const PAUSE_REASON = 500;
 function pauseFields(draft: Draft, given: Row) {
   const { reason = "", until = null } = given ?? {};
   if (typeof reason !== "string" || [...reason].length > PAUSE_REASON) {
@@ -896,8 +894,9 @@ const HANDLERS: Record<string, (draft: Draft, ...args: any[]) => unknown> = {
   started(draft, id, token, given) {
     const { session, link } = given ?? {};
     for (const [field, value] of Object.entries({ session, link })) {
-      if (value !== undefined && (typeof value !== "string" || value.length > 500)) {
-        throw new InputError(`${field} 要是 500 字以内的文字`);
+      const limit = field === "session" ? SESSION : SESSION_LINK;
+      if (value !== undefined && (typeof value !== "string" || value.length > limit)) {
+        throw new InputError(`${field} 要是 ${limit} 字以内的文字`);
       }
     }
     const run = heldRun(draft, id, token, ["claimed"]);
@@ -968,7 +967,7 @@ const HANDLERS: Record<string, (draft: Draft, ...args: any[]) => unknown> = {
         : delivery.tries >= RESEND_AT.length
           ? { given_up: 1 }
           : { not_before: iso(firstTry + RESEND_AT[delivery.tries] * MINUTE) };
-    put(draft, "deliveries", `${id}:${channel}`, { ...next, error: fit(String(error), 300) });
+    put(draft, "deliveries", `${id}:${channel}`, { ...next, error: fit(String(error), DELIVERY_ERROR) });
   },
   sweep,
   tick,

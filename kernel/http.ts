@@ -6,6 +6,7 @@ import { iso, type Row, type View } from "./evolve.ts";
 import { agentsOf, cancels, cardView, configuration, eventOutcome } from "./query.ts";
 import { eventRule, ruleOf } from "./rules.ts";
 import { isAsk } from "../protocol/validate.ts";
+import { RESOLVE_REASON, TELL_SOURCE_TEXT, TELL_WORKER_TEXT, WORKER_CLAIM } from "../protocol/limits.ts";
 
 export type Services = {
   now(): number;
@@ -133,11 +134,14 @@ async function tell(call: Call) {
   // A task elsewhere either tells you something or asks you, with a question just as a receipt's.
   if (worker && input && typeof input === "object" && "ask" in input) return askAsTask(call, worker, input);
   const expected = source ? ["key", "text"] : ["key", "task", "text"];
+  const textLimit = source ? TELL_SOURCE_TEXT : TELL_WORKER_TEXT;
   const hasExpected = input && typeof input === "object" && Object.keys(input).sort().join() === expected.join();
   const keyIsValid = typeof input?.key === "string" && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(input.key);
   const text = typeof input?.text === "string" ? input.text.trim() : "";
-  if (!hasExpected || !keyIsValid || !text || [...text].length > 20_000) {
-    throw new InputError("要有正确的 key 和 text，接单程序还要写 task，text 最多 20000 字；问你的写 task 和 ask");
+  if (!hasExpected || !keyIsValid || !text || [...text].length > textLimit) {
+    throw new InputError(
+      `要有正确的 key 和 text，接单程序还要写 task，text 最多 ${textLimit} 字；问你的写 task 和 ask`,
+    );
   }
   if (source) {
     return json(act(call, "tell", `source:${source}:${input.key}`, rules.sources[source]?.name ?? source, text));
@@ -163,7 +167,7 @@ async function work(call: Call) {
   const { services, request, url, token } = call;
   const worker = requireKey(call, "worker");
   const claim = url.searchParams.get("claim") ?? "";
-  if (!claim || claim.length > 200) throw new InputError("claim 是这次领活的编号，最多 200 字");
+  if (!claim || claim.length > WORKER_CLAIM) throw new InputError(`claim 是这次领活的编号，最多 ${WORKER_CLAIM} 字`);
   const running = (url.searchParams.get("running") ?? "").split(",").filter((id) => POSITIVE_ID.test(id));
   act(call, "heartbeat", worker, running.map(Number));
   const until = waitUntil(call);
@@ -201,8 +205,8 @@ async function cardAction(call: Call, id: number, action: string) {
   const given = await readJson(call.request);
   if (action === "resolve") {
     const reason = given?.reason;
-    if (typeof reason !== "string" || !reason.trim() || reason.length > 1000) {
-      throw new InputError("写一句处理结果，最多 1000 字");
+    if (typeof reason !== "string" || !reason.trim() || reason.length > RESOLVE_REASON) {
+      throw new InputError(`写一句处理结果，最多 ${RESOLVE_REASON} 字`);
     }
     return json({ changed: act(call, "resolve", id, reason.trim(), "本人") });
   }

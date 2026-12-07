@@ -1,6 +1,18 @@
 # 当前状态
 
-更新：2026-11-30。git 钩子和规则检查改成只转发到 agent-kit 共用实现（#15，本节 PR 未合并）。上一节「一次性合入上游 v1.10.4」的 PR 已于 a270604 合进 main；它写的下一步（dt-gate 里的中台换提交）本轮未重新核对。
+更新：2026-12-01。#4、#5、#6 由 Codex 写、Claude 审，三张 PR 已开、未送 ChatGPT 审、未合并（常浩当晚指示「先不送审、不合并」）。上一节 #15 的 PR #16 已合进 main（f9441c4）。
+
+## #4 #5 #6 交给 Codex 做完开 PR（2026-12-01，Codex 写、Claude 审，常浩经协调会话「Codex 派单｜今晚用完额度」交办，当晚改为「先不送审、不合并」；已提交、PR #22 #23 #24 未合并、无需发布）
+
+- 时间：开工 `2026-12-01 14:30`（第一次派 Codex 的时刻）。来由：用当晚 Codex 额度做完仓库里剩下的三张 issue。
+- 改了哪些文件：#4（PR #22）新增 `protocol/fit.ts` 作截断唯一入口，`tests/text-fit.test.ts` 扫出残留 `.slice(0, 数字)`；#5（PR #23）`worker/worker.ts`、`host/service.ts`、`host/up.ts`、`host/command.ts`、`cli/` 探活改三态、停止原因穷尽判断；#6（PR #24，叠在 #22 上）新增 `protocol/limits.ts` 上限常量表、`scripts/schema-limits.ts` 由表生成 schema 数字、`tests/schema-limits.test.ts`、`tests/receipt-fixtures.test.ts` 与 `tests/fixtures/receipts/` 5 份夹具，`.gitignore` 放行夹具里的 `.log`；`CURRENT.md`（本节）。
+- 测试：#6 分支 `npm run format:check && npm run typecheck && npm test` 原样结果 `ℹ tests 894` / `ℹ pass 872` / `ℹ fail 0`；#4 分支 `ℹ pass 865` / `ℹ fail 0`，#5 分支 `ℹ pass 871` / `ℹ fail 0`；三张 PR 的 `check (ubuntu-latest)` 以 PR 页为准。日志在 `~/Library/Application Support/agent-autoloop/evidence/2026-12-01-codex-issues/`。
+- 验证环境：真实：2026-12-07 常浩登录 Claude 命令行后，用 `node scripts/real-agents.ts claude|codex --keep <目录>` 在本机真机跑 Claude（Haiku）和 Codex 各一次（先提问、回答后收尾两轮），原样输出经 `scripts/receipt-fixture.ts` 脱敏（删录制机器的设置、换掉临时目录和主目录，核对脱敏前后解析结果相同）后存成 4 份夹具；另 5 份事故夹具是从各次修复提交的测试样本整理的（替身），source.md 各自写明。
+- 外部前提与实测：回放夹具在每个修复提交的父提交上逐份跑过（`t6-oldcode-replay-2.txt`），5 份都在自己修复前的代码上失败；原有第 6 份（f25ce4a，交付插件生成回执那一侧的缺陷）在修复前也通过，守不住原缺陷，已删。
+- 截图：无。
+- 发布与回读：无需发布（本机中台升级另问常浩）。
+- 与授权不一致之处、遗留问题、范围外发现：12-01 当晚按指示未送审、未合并，12-07 起按《工程流程》收口：#22、#23 已过 ChatGPT 审查，#24 第 1 轮因夹具不是真机录制暂停，已补真机夹具；每张都由一个没写代码的 Agent 审过，结论可以合并。#6 里 `docs/LESSONS.md` 想加的一句「修一种新回执格式，先把那份真实输出原样存成夹具」属于改规则文件，没提交，写在 PR #24 里待批。会话 ID、链接、处理原因等几处仍按 `.length` 计数，和协议按码点不一致，本轮保持原样。
+- 本轮新坑：无。
 
 ## git 钩子和规则检查改成转发到 agent-kit 共用实现（2026-11-30，Claude，常浩 2026-11-27 批 agent-kit 深度梳理批阅单第 8 项、11-30 回「装」；已提交、PR 未合并、无需发布）
 

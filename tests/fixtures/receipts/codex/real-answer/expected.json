@@ -1,0 +1,13 @@
+{
+  "exitCode": 0,
+  "reading": {
+    "text": "你选了绿色，试跑通过"
+  },
+  "message": {
+    "outcome": "done",
+    "summary": "你选了绿色，试跑通过",
+    "error": null,
+    "problem": null
+  },
+  "receipt": null
+}

@@ -1,14 +1,37 @@
 // The protocol's own checks, with no state behind them: the hub applies them at its door, and a worker applies them to
 // an Agent's receipt before handing it in, while the Agent can still be asked to write it again.
 import { InputError } from "../kernel/errors.ts";
+import {
+  ASK_ABOUT,
+  ASK_COUNT,
+  ASK_KEY,
+  ASK_OPTION_TEXT,
+  ASK_OPTIONS,
+  ASK_TEXT,
+  ASK_TITLE,
+  EVENT_COUNT,
+  EVENT_DETAIL,
+  EVENT_ID,
+  EVENT_LINK,
+  EVENT_SUBJECT,
+  EVENT_SUMMARY,
+  LATER_ABOUT,
+  LATER_COUNT,
+  LATER_KEY,
+  NOTICE_COUNT,
+  NOTICE_KEY,
+  NOTICE_TEXT,
+  NOTICE_TITLE,
+  RESOLVE_COUNT,
+  RESOLVE_REASON,
+  RESULT_ERROR,
+  RESULT_SUMMARY,
+  SESSION,
+} from "./limits.ts";
 
 export const EVENT_TYPE = /^[a-z][a-z0-9_.-]{0,63}$/;
 /** What the protocol allows a card answer to carry: the schema says so, and the hub keeps it. */
-export const ANSWER_TEXT = 4000;
-export const ANSWER_BY = 500;
-export const ANSWER_REF = 500;
-/** A channel's own reference to the message it sent. */
-export const DELIVERY_REF = 500;
+export { ANSWER_TEXT, ANSWER_BY, ANSWER_REF, DELIVERY_REF } from "./limits.ts";
 export type Later = { key: string; at?: string; about?: string; cancel?: boolean };
 export type Ask = { title: string; text: string; options: string[]; recommend?: number; about?: string; key?: string };
 export type Notice = { title: string; text: string; key?: string; fyi?: boolean };
@@ -48,7 +71,13 @@ export type EventInput = {
   hops: number;
 };
 
-const LIMITS = { id: 200, subject: 100, summary: 200, detail: 4000, link: 500 } as const;
+const LIMITS = {
+  id: EVENT_ID,
+  subject: EVENT_SUBJECT,
+  summary: EVENT_SUMMARY,
+  detail: EVENT_DETAIL,
+  link: EVENT_LINK,
+} as const;
 const FIELDS = ["id", "type", "subject", "summary", "detail", "link", "hops"];
 
 export function parseEvent(input: unknown): EventInput {
@@ -113,14 +142,14 @@ export function dateTime(value: unknown): boolean {
 
 const validAsk = (ask: Item) =>
   only(ask, ["title", "text", "options", "recommend", "about", "key"]) &&
-  text(ask.title, 200) &&
-  text(ask.text, 4000) &&
-  optional(ask.about, 4000) &&
-  optional(ask.key, 100) &&
+  text(ask.title, ASK_TITLE) &&
+  text(ask.text, ASK_TEXT) &&
+  optional(ask.about, ASK_ABOUT) &&
+  optional(ask.key, ASK_KEY) &&
   Array.isArray(ask.options) &&
   ask.options.length >= 2 &&
-  ask.options.length <= 5 &&
-  ask.options.every((option) => text(option, 200)) &&
+  ask.options.length <= ASK_OPTIONS &&
+  ask.options.every((option) => text(option, ASK_OPTION_TEXT)) &&
   (ask.recommend === undefined ||
     (Number.isInteger(ask.recommend) &&
       (ask.recommend as number) >= 0 &&
@@ -131,23 +160,23 @@ export const isAsk = (value: unknown) => isItem(value) && validAsk(value as Item
 
 const validNotice = (notice: Item) =>
   only(notice, ["title", "text", "key", "fyi"]) &&
-  text(notice.title, 200) &&
-  text(notice.text, 4000) &&
-  optional(notice.key, 100) &&
+  text(notice.title, NOTICE_TITLE) &&
+  text(notice.text, NOTICE_TEXT) &&
+  optional(notice.key, NOTICE_KEY) &&
   (notice.fyi === undefined || typeof notice.fyi === "boolean");
 
 const validResolve = (item: Item) =>
   only(item, ["card", "reason"]) &&
   Number.isSafeInteger(item.card) &&
   (item.card as number) > 0 &&
-  text(item.reason, 1000);
+  text(item.reason, RESOLVE_REASON);
 
 const validLater = (later: Item) =>
   only(later, ["key", "at", "about", "cancel"]) &&
-  text(later.key, 100) &&
+  text(later.key, LATER_KEY) &&
   (later.cancel === true
     ? later.at === undefined
-    : dateTime(later.at) && text(later.about, 4000) && later.cancel === undefined);
+    : dateTime(later.at) && text(later.about, LATER_ABOUT) && later.cancel === undefined);
 
 const validUsage = (usage: unknown) =>
   usage === undefined ||
@@ -179,25 +208,33 @@ export function parseResult(input: unknown): Result {
   if (!["done", "nothing", "failed", "cancelled"].includes(result.outcome as string)) {
     throw new InputError("outcome 只能是 done、nothing、failed、cancelled");
   }
-  if (!optional(result.summary, 500) || !optional(result.error, 500) || !optional(result.session, 500)) {
-    throw new InputError("summary、error、session 最多 500 字");
+  if (
+    !optional(result.summary, RESULT_SUMMARY) ||
+    !optional(result.error, RESULT_ERROR) ||
+    !optional(result.session, SESSION)
+  ) {
+    throw new InputError(`summary、error、session 最多 ${RESULT_SUMMARY} 字`);
   }
   if (result.limitedUntil !== undefined && (result.outcome !== "failed" || !dateTime(result.limitedUntil))) {
     throw new InputError("limitedUntil 只能跟 failed 一起交，要是带时区的 ISO 时间");
   }
   if (!validUsage(result.usage)) throw new InputError("usage 要是对象，里面要是有限的非负数字");
-  if (!listOf(result.ask, 5, validAsk)) {
-    throw new InputError("ask 每一项要有 title、text 和 2 到 5 个 options，recommend 是其中一个的序号，最多 5 项");
+  if (!listOf(result.ask, ASK_COUNT, validAsk)) {
+    throw new InputError(
+      `ask 每一项要有 title、text 和 2 到 ${ASK_OPTIONS} 个 options，recommend 是其中一个的序号，最多 ${ASK_COUNT} 项`,
+    );
   }
-  if (!listOf(result.notice, 10, validNotice)) throw new InputError("notice 每一项要有 title 和 text，最多 10 项");
-  if (!listOf(result.resolve, 50, validResolve)) {
-    throw new InputError("resolve 每一项要有卡片编号和 1000 字以内的核实依据，最多 50 项");
+  if (!listOf(result.notice, NOTICE_COUNT, validNotice)) {
+    throw new InputError(`notice 每一项要有 title 和 text，最多 ${NOTICE_COUNT} 项`);
   }
-  if (!listOf(result.later, 10, validLater)) {
-    throw new InputError("later 每一项要有 key，以及带时区的 at 和 about，或者 cancel: true，最多 10 项");
+  if (!listOf(result.resolve, RESOLVE_COUNT, validResolve)) {
+    throw new InputError(`resolve 每一项要有卡片编号和 ${RESOLVE_REASON} 字以内的核实依据，最多 ${RESOLVE_COUNT} 项`);
+  }
+  if (!listOf(result.later, LATER_COUNT, validLater)) {
+    throw new InputError(`later 每一项要有 key，以及带时区的 at 和 about，或者 cancel: true，最多 ${LATER_COUNT} 项`);
   }
   if (result.events !== undefined) {
-    if (!items(result.events, 100)) throw new InputError("events 最多 100 项");
+    if (!items(result.events, EVENT_COUNT)) throw new InputError(`events 最多 ${EVENT_COUNT} 项`);
     result.events = result.events.map(parseEvent);
   }
   return result as Result;
