@@ -11,7 +11,7 @@ test("fit counts Unicode code points like protocol schema and keeps the last who
   const text = `${"x".repeat(299)}😀`;
   assert.equal(fit(text, 300), text);
   assert.equal(fit(`${text}y`, 300), text);
-  assert.equal(fit(`a${"😀".repeat(600)}`, 500, "units").length, 499);
+  assert.equal(fit(`a${"😀".repeat(600)}`, 500, "units"), `a${"😀".repeat(249)}`);
 });
 
 const whitelist = [
