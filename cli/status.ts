@@ -1,6 +1,7 @@
 // `agent-autoloop status` for a person: what waits for them first, then what's going on, then what only reports.
 // Colour only on a terminal: a pipe, a file or an Agent reading it gets plain text, and scripts use --json.
 import { spendLines } from "./spend.ts";
+import { fit } from "../protocol/fit.ts";
 
 type Style = (text: string) => string;
 
@@ -40,7 +41,7 @@ function wrap(text: string, room: number, max = Infinity): string[] {
   if (lines.length <= max) return lines;
   const kept = lines.slice(0, max);
   let last = kept[max - 1];
-  while (last && width(last + "…") > room) last = [...last].slice(0, -1).join("");
+  while (last && width(last + "…") > room) last = fit(last, [...last].length - 1);
   kept[max - 1] = `${last}…`;
   return kept;
 }
