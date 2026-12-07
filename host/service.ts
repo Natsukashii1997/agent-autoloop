@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { HOME } from "./home.ts";
 import { stablePath } from "./node-path.ts";
-import { powershell, processCommandSync, psQuote } from "./command.ts";
+import { powershell, processCommandSync, processGone, psQuote } from "./command.ts";
 
 const PROGRAM = path.join(import.meta.dirname, "..", "bin", "agent-autoloop.ts");
 /** Another install on this machine (another AGENT_AUTOLOOP_HOME) has a service of its own. */
@@ -238,15 +238,21 @@ export type StopUpResult = { status: "gone" } | { status: "alive"; pid: number }
 /** The process that left its number in up.pid, if it still is that process: the number may be someone else's by now. */
 export function runningUp(): RunningUp {
   const file = path.join(HOME, "up.pid");
-  if (!existsSync(file)) return { status: "gone" } as const;
-  const pid = Number(readFileSync(file, "utf8").trim());
+  let contents: string;
+  try {
+    contents = readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { status: "gone" } as const;
+    throw error;
+  }
+  const pid = Number(contents.trim());
   if (!Number.isSafeInteger(pid) || pid <= 0) return { status: "gone" } as const;
   let command: string;
   try {
     command = processCommandSync(pid);
   } catch (error) {
     if (process.platform !== "win32" && (error as { status?: unknown }).status === 1)
-      return { status: "gone" } as const;
+      return processGone(pid) ? ({ status: "gone" } as const) : ({ status: "unknown", pid } as const);
     return { status: "unknown", pid } as const;
   }
   return /agent-autoloop(\.ts)?"? up\b/.test(command)

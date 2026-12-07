@@ -8,6 +8,16 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 export const PROCESS_LOOKUP_TIMEOUT = 5_000;
 
+/** Confirm that a failed process lookup really means the PID no longer exists. */
+export function processGone(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
+  }
+}
+
 /** Windows looks for a bare program name in its working folder first, and an Agent can write to a turn's folder. */
 export const POWERSHELL = path.join(
   process.env.SystemRoot ?? "C:\\Windows",

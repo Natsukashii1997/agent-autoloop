@@ -23,7 +23,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { HubError, type Hub } from "../protocol/client.ts";
 import { HOME } from "../host/home.ts";
-import { commandLine, PROCESS_LOOKUP_TIMEOUT, processCommand } from "../host/command.ts";
+import { commandLine, PROCESS_LOOKUP_TIMEOUT, processCommand, processGone } from "../host/command.ts";
 import type { Job } from "../protocol/job.ts";
 import { addUsage, dateTime, type Notice, type Result } from "../protocol/validate.ts";
 import { adapterFor, type Adapter, type Reading, type Turn, type Usage } from "./agents.ts";
@@ -131,10 +131,9 @@ async function alive(entry: Entry): Promise<ProcessStatus> {
     const command = await processCommand(entry.pid);
     return command.includes(marker(entry)) ? "alive" : "gone";
   } catch (error) {
-    // A process that is gone makes ps exit with status 1; anything else (EPERM, EACCES, a spawn
-    // failure) means we could not look, which is not the same as it being gone.
+    // A missing process makes ps exit with status 1, but so can a broken lookup. Confirm that PID separately.
     const status = (error as { code?: unknown }).code;
-    if (process.platform !== "win32" && status === 1) return "gone";
+    if (process.platform !== "win32" && status === 1) return processGone(entry.pid) ? "gone" : "unknown";
     return "unknown";
   }
 }

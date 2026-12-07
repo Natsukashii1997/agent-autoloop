@@ -97,6 +97,10 @@ test("looking at a run's process holds up nothing else in the process", async ()
     await worker.tick();
   } finally {
     clearInterval(beat);
+    // Still sleeping, it would be picked up and reported by the workers in the tests after this one.
+    const entry = join(home, "worker", "runs", "18-1");
+    process.kill(-JSON.parse(readFileSync(join(entry, "entry.json"), "utf8")).pid, "SIGKILL");
+    rmSync(entry, { recursive: true, force: true });
   }
   assert.ok(beats >= 10, `the process was held up while it looked: ${beats} beats in half a second`);
 });
@@ -112,16 +116,21 @@ test("a run whose process is gone is reported as finished", async () => {
   assert.equal(results.length, 1, "the finished run was never reported");
 });
 
-test("a run that is gone with no exit, and a group that can't be looked at, is reported without waiting", async () => {
-  // Still really going, so there's no exit file whatever the machine's speed: only the lookup says it's gone.
+test("a run whose process is still alive stays running when ps exits 1", async () => {
   psSaysGone();
   const results: any[] = [];
-  const worker = workerThatReports(results, jobFor(16, 1));
-  for (let i = 0; i < 100 && !results.length; i++) {
+  const worker = workerThatReports(results, jobFor(16, 30));
+  let pid: number | undefined;
+  try {
     await worker.tick();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    pid = JSON.parse(readFileSync(join(home, "worker", "runs", "16-1", "entry.json"), "utf8")).pid;
+    await worker.tick();
+    assert.equal(results.length, 0, "the run was reported while its process was still alive");
+  } finally {
+    if (pid) process.kill(-pid, "SIGKILL");
+    // Killed without an exit file, its entry would be picked up again by the workers in the tests after this one.
+    rmSync(join(home, "worker", "runs", "16-1"), { recursive: true, force: true });
   }
-  assert.equal(results.length, 1, "it was held back");
 });
 
 test("a run that failed, and a group that can't be looked at, is reported without waiting", async () => {

@@ -5,7 +5,7 @@
 // systemd; a service just started counts as done before its hub answers, so the command run next finds nothing there.
 // The fake systemctl stands in for both managers, and no test installs anything real.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -53,6 +53,16 @@ test("a failed process lookup is unknown, not evidence that the hub is gone", ()
   chmodSync(join(fakes, "ps"), 0o755);
   assert.deepEqual(runningUp(), { status: "unknown", pid: process.pid });
   writeFileSync(join(fakes, "ps"), "#!/bin/sh\nexit 1\n");
+  assert.deepEqual(runningUp(), { status: "unknown", pid: process.pid });
+});
+
+test("a failed process lookup confirms a gone hub only when its PID no longer exists", async () => {
+  const child = spawn(process.execPath, ["-e", ""]);
+  const pid = child.pid!;
+  await once(child, "exit");
+  writeFileSync(join(home, "up.pid"), String(pid));
+  writeFileSync(join(fakes, "ps"), "#!/bin/sh\nexit 1\n");
+  chmodSync(join(fakes, "ps"), 0o755);
   assert.deepEqual(runningUp(), { status: "gone" });
 });
 
