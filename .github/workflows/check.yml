@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Natsukashii1997/agent-kit
-          ref: 5a2340a4931c91853db933279e6ea1be3fa8a5a4 # agent-kit#187 merged (adds the desktop-only and nobase rules)
+          ref: 295e316910ed1776c4850752ad992d92aec03bf8 # agent-kit main as of #242
           path: .agent-kit
           persist-credentials: false
       # Handoff format and LESSONS read docs, so they run on every change, docs too. No install needed.
