@@ -2,7 +2,7 @@
 
 更新：2026-12-24。`AGENTS.md` 精简，操作细节搬进 `docs/OPERATIONS.md`（#30）。「一次性合入上游 v1.10.4」一节写的下一步（dt-gate 里的中台换提交）本轮没有核对。
 
-## AGENTS.md 从 16,903 字节精简到 7,905，操作细节搬进 OPERATIONS（2026-12-24，Claude，常浩点开任务卡派的；已提交、合并状态见 PR、无需发布）
+## AGENTS.md 从 16,903 字节精简到 7,921，操作细节搬进 OPERATIONS（2026-12-24，Claude，常浩点开任务卡派的；已提交、合并状态见 PR、无需发布）
 
 - 时间：开工 `2026-12-24 22:19`（`date '+%F %H:%M'` 记录）。来由：agent-kit#326 盘点后，常浩点开任务卡，要把 AGENTS.md 逐条分类精简（#30）。
 - 改了哪些文件：`AGENTS.md`（只留机器查不了的：先读哪份、边界、原则、怎么改、外部贡献、审查要点、交接）；`docs/OPERATIONS.md`（原样搬来五节：检查范围、验证范围、交付插件的约定、一批怎么收尾、怎么发版）；`docs/protocol.md`（补两个半句：不加另一套发现路径、不按版本加迁移文件）；`tests/agents-doc.test.mjs`（新增 6 条检查）；`scripts/hooks.json`（AGENTS.md 上限 8,700 字节，说明里的指路改准）；`CONTRIBUTING.md`（「检查范围」的链接改指 OPERATIONS）；`tests/handoff-format.test.mjs`（注释里的指路改准）。内核、插件、接口、配置都没动。

@@ -2,13 +2,13 @@
 
 Agent 自动化中台：收事件、按规则派给 Agent、在通道里问人、记下每一步。这是常浩自己的项目，自己深度开发、自己使用；代码源自 KKKKhazix/agent-autoloop（见 [NOTICE](NOTICE)），2026-11-20 起不再与上游同步。进入顺序：本文件 → [CURRENT.md](CURRENT.md)（当前状态与唯一下一步）。设计以 [docs/protocol.md](docs/protocol.md) 和[架构图](docs/architecture.svg)为准。所有面向用户的文字用简体中文大白话。
 
-本文件只留机器查不了的东西；内核边界、依赖、注释语言这些由测试和推送前的规则检查管，以报错为准。
+本文件只留机器查不了的东西；内核边界、依赖这些由测试和推送前的规则检查管，以报错为准。
 
 ## 做什么事之前读哪份
 
 | 要做的事 | 先读 |
 |---|---|
-| 改协议、内核、插件约定 | [docs/protocol.md](docs/protocol.md)（内核边界在「日志与确定性」）、[docs/state-machines.md](docs/state-machines.md)、[docs/plugins.md](docs/plugins.md) |
+| 改协议、内核、插件约定 | [docs/protocol.md](docs/protocol.md#日志与确定性)（内核边界在「日志与确定性」）、[docs/state-machines.md](docs/state-machines.md)、[docs/plugins.md](docs/plugins.md) |
 | 改交付插件 `plugins/delivery/` | [OPERATIONS](docs/OPERATIONS.md)「交付插件的约定」，必须保住的事故逻辑逐条在那里 |
 | 合并前跑哪些检查，真机、安装和 Windows 怎么验 | OPERATIONS「检查范围」「验证范围」 |
 | 一批改动收尾、升级本机中台、打版本标签 | OPERATIONS「一批怎么收尾」「怎么发版」 |
@@ -48,7 +48,7 @@ git config core.hooksPath scripts/hooks  # 装提交、推送前的必经检查�
 
 - 测试写在实现之前；修 bug 先写复现它的失败测试。一个行为一条测试，边角情况不单写，不补复述实现的测试。
 - 现有测试是行为规格，不为迁就实现改预期；不写守数字的测试（行数、内存、检查条数）。
-- 代码注释只写代码看不出来的原因。
+- 代码注释用英文，只写代码看不出来的原因。
 - 改同一个约定时一起检查代码、协议、示例、两份 README、INSTALL、SKILL、SECURITY 和架构图。搜索旧路径、旧名称、旧数量和旧的能力限制。设计直接写进协议。
 
 ## 外部贡献
