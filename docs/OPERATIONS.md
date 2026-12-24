@@ -27,3 +27,51 @@ AGENTS.md「交接格式」定了在 CURRENT.md 顶部新增一节、骨架照�
 5. 数字和实施方的记录一字不差时，写明自己是怎么独立得到的（跑了什么命令、看了哪个文件）。
 
 没做就写「未做」，一条诚实的「未做」比一条编出来的「已做」有用。
+
+下面五节 2026-12-24 从 AGENTS.md 原样搬来（#30），只改了指路的几个字和相对链接。
+
+## 检查范围
+
+推送前钩子跑规则检查、格式、类型、快速测试和 `.mjs` 测试，不过就不推；全量 `npm test` 不在钩子里，按下面几条在合并前跑。`main` 有分支保护，合并前必须通过 `check (ubuntu-latest)`。
+
+- `npm test`、`npm run typecheck` 和 `npm run format:check` 都要过。没动 `kernel/`、`protocol/`、`sim/` 时，`npm run test:quick` 跳过模拟和穷举，其余测试照跑。
+- `main` 合并前必须通过 Ubuntu 的 `check`，核对 PR 的最终提交。macOS 平时不跑，改安装、后台服务或进程处理这类可能因系统而异的地方时，合并前手动跑一次（`gh workflow run check.yml --ref <分支> -f os=macos-latest`）。Windows 不在 CI 里跑。
+- CI 由 `scripts/ci-scope.sh` 按改动范围分流：没有测试读的文档全部跳过（插件教程 `docs/plugins.md` 里的命令有测试执行，走常规检查）；其他代码的 PR 跳过模拟和穷举；`kernel/`、`protocol/` 和模拟本身的 PR 另跑 2 万步模拟（`npm run test:sim`）；只有改 `tests/simulation.test.ts`、`sim/enumerate.ts` 的 PR 跑完整检查，别处跑不到它们。合进 main 后都再跑一遍快速测试和安装冒烟，跑起来的这一遍不会被后面的推送取消；还在排队的由更新的那一遍接替，它覆盖前面所有提交。`nightly` 工作流每周日跑一次 20 万步模拟、穷举、强杀和变异，并用最新的 Node 跑快速测试和安装冒烟；改 `sim/` 或它自己的 PR 只跑强杀和变异。让测试读取某份文档时，同步改这个脚本。
+- `npm test` 跑固定种子的 20 万步模拟与有界穷举；涉及日志、到期表或并发时还跑 `npm run test:nightly`。变异必须先证明原版测试实际执行且通过，不拿语法错误当检出；漏过任何一处都算失败。
+- 只想跑通用规则检查：`node ~/Library/Application\ Support/agent-kit/runtime/git-hooks/check-rules.mjs .`（共用实现在 agent-kit `git-hooks/`，本仓库设置在 `scripts/hooks.json`；本机没装过，先在 agent-kit 跑 `node tools/install.mjs --apply`）。
+
+## 验证范围
+
+现有测试是行为规格，不为迁就实现改预期；本地什么时候跑模拟、穷举、强杀和变异见「检查范围」，不扩写验证框架。性能只记录实测，不设达标线，不作为发布门槛；不为加速模拟保留另一套内核。实测采用 README 和协议的口径：空闲内存与千连接内存分开，持久化写入不换成批量提交。不写守数字的测试（行数、内存、检查条数）：边界用查越没越界的测试守，长了多少写进汇报让人判断。
+
+真机脚本在 `scripts/real-agents.ts`、`scripts/real-protocols.ts` 和 `scripts/delivery-e2e.ts`。真实交付脚本要求 `owner/name --run`，会创建并删除指定私有测试仓库；只有用户明确要求运行时才执行。其他测试使用临时 `AGENT_AUTOLOOP_HOME` 和随机端口。飞书用假 CLI；不能拿已在线的应用再开一个事件监听。通道用本地假 HTTP 服务，不发真消息。
+
+本机用 `init --no-service` 准备验收时，先从临时 `config.json` 和 `rules.json` 的 `channels` 移除 `desktop` 再启动 `up`。验收桌面通道时才保留 `desktop`，并用放在 PATH 最前面的假命令接收通知。后台启动时记下这次进程的 PID，正常结束、失败和中断时都等该进程退出后再删临时目录。
+
+`scripts/install-smoke.sh` 在临时 HOME 里走一遍从安装到卸载，装的是已提交的代码，CI 在 Ubuntu 上跑，macOS 手动触发时跑。Windows 用 `scripts/install-smoke-windows.ts`，共用行为和原生进程检查用 `npm run test:windows`，CI 不跑，在 Windows 本机手动跑。Unix shell、Homebrew 与服务模拟仍在 Unix 验证，Windows 原生安装、通知和进程树由专用测试覆盖。登录服务在真实桌面会话验证，CI 不注册用户任务。
+
+## 交付插件的约定
+
+- 外部事件只能带资料。Agent、目录、权限、交付仓库、审查命令由可信规则与项目 main 决定。回执事件继承 hops，超过 8 层留记录但不继续派发。
+- 交付进程不能检出或运行 PR 的代码、测试、配置、hooks；只能把裸 Git 对象变成文字快照。默认 Codex 审查忽略用户配置与记忆，保留快照只读沙箱。
+- 队列、并发和重派属于中台。交付插件按 GitHub 状态确定这一轮该做什么，托付给中台的复查记录交付重试次数；应急单次运行复用同一流程。
+- `ops/delivery.json`、四个交付标签和 `delivery` 状态保持约定，审查状态、审查命令和各 Agent 的审查器可配置。Ship 判断放本仓库 Action，依赖的 GitHub Action 固定到完整 SHA。
+- 必须保住的事故逻辑，只收真实运行或真实用户碰到过的：设置只来自 main；分支自己的改动才审查；冲突解决保留；草稿检查不放行；提交或 main 变化不合并；自动合并确认关闭；丢失的合并响应读回；Ship 成功与健康版本一起验证；后续文档提交不掩盖未发布代码；已完成的交付不被后续发布倒退。
+- 交付的其他约定，没有事故依据，要调整时直接改：发现问题的提交不再审第二次；看不到内容的章鱼合并不放行；只审查的 PR 不因清标签失败被合并；目标分支改了不合并；来源声明用提交状态 `delivery-agent/<PR 编号>`；审查只有挡上线的发现退回改动，上一轮有挡上线的下一轮核对那几条（无关的新改动照常审挡上线），连续两轮仍有的交给负责人，放行用提交状态 `delivery-owner/<PR 编号>`。共用策略可以为一个 Agent 指定多位审查器，每轮只在全部完成后登记。
+
+## 一批怎么收尾
+
+改动按批做。开工时定下这批的清单，中途的新发现记到下一批。这些都做完才算完：
+
+- `main` 的检查和 nightly 检查都过。
+- 相关 Issue 的状态都说对了。
+- 工作树和临时分支清掉。
+- 让 Codex 审一遍这批的全部改动，查出的问题留在这一批修。第一个改内核或测试的 PR 合并后就跑一遍 nightly 检查和这次审查，不放到最后。
+
+一批做完不跟着打版本标签；本机中台什么时候升级，见「怎么发版」。
+
+## 怎么发版
+
+- 本机中台从本地仓库安装（`~/.agent-autoloop/app` 的来源是本机主目录），`agent-autoloop update` 直接拉本地 `main`，不看版本标签。改动合进 `main` 后要不要升级本机、什么时候升，单独问常浩；升级前完整备份到证据目录，写好回滚步骤，升级后核对 `/healthz` 的提交号、`status --json` 和 `doctor` 与升级前一致。
+- 版本标签只给一键安装和从本仓库装的别的副本用：`install.sh`、`install.ps1` 和 `update` 只认正式发布地址上的 `v*` 标签。打不打、什么时候打由常浩定，仓库公开，版本号对外可见。现有标签到 v1.8.5 为止，都来自上游。
+- 要打标签时：版本号怎么加见[协议](protocol.md#版本与兼容)，版本号只写在 tag 上，不进任何文件。选一个 `main` 的检查已经通过、真实跑过并核实过的提交，在它上面跑 nightly 检查（`gh workflow run nightly.yml --ref main -f commit=<完整提交号>`，20 万步模拟和穷举也在里面），过了再把 tag 打在它上面，写清这一版改了什么。发出去的 tag 不挪不删。
