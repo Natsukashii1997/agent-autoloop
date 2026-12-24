@@ -15,18 +15,19 @@ const headings = md => md.split('\n').filter(l => /^#{2,4} /.test(l)).map(l => l
 const anchor = heading => heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
 
 // 文档指到的本仓库路径和小节：链接（带 #小节 的，那一节也要在），和反引号里以仓库顶层目录开头的路径。
-// 外部地址、绝对路径、通配和占位（<…>、{…}）不查；`ops/delivery.json` 在用交付插件的项目里，不在本仓库；docs/adr/、docs/history/ 用到时才建，不查；写着「agent-kit `…`」的是别的仓库，不查。
+// 外部地址、绝对路径、通配和占位（<…>、{…}）不查；`ops/delivery.json` 在用交付插件的项目里，不在本仓库；docs/adr/、docs/history/ 用到时才建，不查；写着「agent-kit `…`」的是别的仓库，不查；
+// 路径后面带的行号去掉再查。
 export function brokenLinks(file, md, readDoc) {
-  const bad = [];
+  const bad = [], bare = to => to.replace(/:\d+(?:-\d+)?$/, '');
   for (const [, to, hash] of md.matchAll(/\]\(([^)#\s]*)(?:#([^)]*))?\)/g)) {
     if (/^([a-z]+:|[/~])/.test(to)) continue;
-    const path = to ? join(dirname(file), to) : file;
+    const path = to ? join(dirname(file), bare(to)) : file;
     const target = readDoc(path);
     if (target === null) bad.push(path);
     else if (hash && !headings(target).map(anchor).includes(decodeURIComponent(hash))) bad.push(`${path}#${hash}`);
   }
   for (const [, to] of md.matchAll(/(?<!agent-kit )`((?:bin|cli|docs|examples|host|kernel|plugins|protocol|scripts|sim|skills|tests|worker)\/[^`\s*<>{}]*)`/g))
-    if (!/^docs\/(adr|history)\/$/.test(to) && readDoc(to) === null) bad.push(to);
+    if (!/^docs\/(adr|history)\/$/.test(to) && readDoc(bare(to)) === null) bad.push(bare(to));
   return [...new Set(bad)].sort();
 }
 
@@ -93,7 +94,7 @@ test('授权和数据的边界还在', () => {
 
 test('各项检查抓得到坏样本，好样本不误报', () => {
   const docs = { 'AGENTS.md': '# 标题\n\n## 怎么改\n', 'docs/b.md': '## 版本与兼容\n\n### `a` 和 B：说明\n', 'scripts/a.sh': '' };
-  const md = '[a](没有.md) [b](../AGENTS.md#怎么改) [c](../AGENTS.md#旧节) [d](b.md#版本与兼容) [e](b.md#a-和-b说明) [f](https://x.y/z.md#q) `scripts/a.sh` `scripts/没有.sh` agent-kit `tests/x.mjs` `plugins/<名字>/{a}.ts` `docs/history/` `~/x/docs/y.md`';
+  const md = '[a](没有.md) [b](../AGENTS.md#怎么改) [c](../AGENTS.md#旧节) [d](b.md#版本与兼容) [e](b.md#a-和-b说明) [f](https://x.y/z.md#q) `scripts/a.sh:12` `scripts/没有.sh:3-5` agent-kit `tests/x.mjs` `plugins/<名字>/{a}.ts` `docs/history/` `~/x/docs/y.md`';
   assert.deepEqual(brokenLinks('docs/a.md', md, p => docs[p] ?? null), ['AGENTS.md#旧节', 'docs/没有.md', 'scripts/没有.sh']);
   assert.deepEqual(danglingSections('AGENTS.md「怎么改」、AGENTS「旧节」、[AGENTS.md](../AGENTS.md)「内核边界」、agent-kit AGENTS.md「别家」、~/x/AGENTS.md「别处」', docs['AGENTS.md']), ['旧节', '内核边界']);
   assert.deepEqual(chineseComments('a.ts', '// 每天跑一次 job\n// Runs daily (每天 18:00) unless paused\nconst a = "// 不是注释";\n  * 说明\n/** 提示词从标准输入读 */'), ['a.ts:1 代码注释用英文', 'a.ts:4 代码注释用英文', 'a.ts:5 代码注释用英文']);
